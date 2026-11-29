@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/Hypercookie/landing/compare/v1.11.0...v1.12.0) (2026-11-29)
+
+
+### Features
+
+* add 512KB Club Orange Team badge to footer ([#200](https://github.com/Hypercookie/landing/issues/200)) ([c399284](https://github.com/Hypercookie/landing/commit/c399284279adbeafae141e68daee31e8c8696267))
+
 ## [1.11.0](https://github.com/Hypercookie/landing/compare/v1.10.0...v1.11.0) (2026-11-11)
 
 
