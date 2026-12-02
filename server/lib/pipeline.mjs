@@ -27,17 +27,17 @@ export class PipelineError extends Error {
 // llm: { author(input, onProgress) -> {data, usage}, review(input) -> {data, usage} }
 // onUsage(usage): after every model call, including failed ones (spend accounting).
 // onStage(name, info): progress for the browser ("writing", "checking", "reviewing", "retrying").
-export async function runPipeline({ llm, prompt, version, feedback = null, review = true, onUsage = () => {}, onStage = () => {}, maxAttempts = 2 }) {
+export async function runPipeline({ llm, prompt, version, feedback = null, device = null, review = true, onUsage = () => {}, onStage = () => {}, maxAttempts = 2 }) {
     let last = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         if (attempt > 1) onStage("retrying", { reason: last });
         onStage("writing", { attempt });
-        const res = await guarded(() => llm.author({ prompt, version, feedback }, (chars) => onStage("writing", { attempt, chars })), onUsage);
+        const res = await guarded(() => llm.author({ prompt, version, feedback, device }, (chars) => onStage("writing", { attempt, chars })), onUsage);
         const d = res.data ?? {};
         const next = { v: VERSION, css: str(d.css), html: str(d.html), js: str(d.js) };
         const note = cleanNote(d.note);
         if (res.data === undefined) {
-            last = "The answer was cut off or not valid JSON. Keep the code shorter.";
+            last = "The answer was cut off (too long) or not valid JSON. Write much more compact code: drop CSS from current_version that the new design no longer needs, no comments, short names.";
             feedback = last;
             continue;
         }
@@ -52,7 +52,7 @@ export async function runPipeline({ llm, prompt, version, feedback = null, revie
         }
         if (review) {
             onStage("reviewing");
-            const r = await guarded(() => llm.review({ prompt, version: next }), onUsage);
+            const r = await guarded(() => llm.review({ prompt, version: next, device }), onUsage);
             if (r.data?.ok !== true) {
                 last = typeof r.data?.issue === "string" && r.data.issue.trim() ? r.data.issue.trim().slice(0, 300) : "The reviewer rejected the result.";
                 feedback = `A reviewer rejected this version: ${last}`;

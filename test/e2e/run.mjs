@@ -330,6 +330,69 @@ await test("phone, light and dark: bar fits, frame below it, no horizontal scrol
     }
 });
 
+await test("phone: 'render this as a snake game' gives a playable touch game that reveals the CV", async () => {
+    const { ctx, page, errors } = await open({ mobile: true });
+    const bodies = [];
+    page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/magic") && bodies.push(JSON.parse(r.postData())));
+    await firstVersion(page, "render this as a snake game");
+    assert.equal(bodies[0].device.touch, true, "the wish says it comes from a touch screen");
+    assert.equal(bodies[0].device.mobile, true);
+    assert.ok(bodies[0].device.w <= 400);
+    const f = sandboxFrame(page);
+    await f.waitForSelector("#sg-c");
+    const canvas = await f.locator("#sg-c").boundingBox();
+    assert.ok(canvas.width >= 180 && canvas.width <= 390, `board fits the phone (${canvas.width})`);
+    for (const d of ["up", "down", "left", "right"]) {
+        const b = await f.locator(`#sg .pad [data-d=${d}]`).boundingBox();
+        assert.ok(b.width >= 44 && b.height >= 44, `${d} button is a real tap target`);
+    }
+    assert.equal(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no horizontal scroll in the frame");
+    // the game runs: the board changes between frames
+    const snap = () => f.evaluate(() => document.getElementById("sg-c").toDataURL());
+    const a = await snap();
+    await f.tap("#sg .pad [data-d=down]");
+    await page.waitForTimeout(500);
+    assert.notEqual(await snap(), a);
+    await shot(page, "10-snake-phone-light");
+    // the CV stays one tap away
+    await f.tap("#sg-exit");
+    assert.ok(await f.isVisible("h1"));
+    assert.ok(await f.isVisible("[data-c=intro]"));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+await test("phone: the bar has big tap targets and a 16px input (no zoom on focus)", async () => {
+    const { ctx, page } = await open({ mobile: true });
+    await firstVersion(page, "upside down");
+    const sizes = await bar(page).evaluate((b) => {
+        const r = b.shadowRoot;
+        const h = (s) => r.querySelector(s).getBoundingClientRect().height;
+        return { undo: h(".undo"), reset: h(".reset"), send: h(".send"), font: parseFloat(getComputedStyle(r.querySelector("input")).fontSize) };
+    });
+    assert.ok(sizes.undo >= 36 && sizes.reset >= 36 && sizes.send >= 36, JSON.stringify(sizes));
+    assert.ok(sizes.font >= 16);
+    assert.ok(parseFloat(await page.evaluate(() => getComputedStyle(document.getElementById("term-in")).fontSize)) >= 16, "terminal input doesn't zoom either");
+    await page.waitForTimeout(300);
+    await shot(page, "11-flip-phone-light");
+    await ctx.close();
+});
+
+await test("desktop: the snake game works with the keyboard too", async () => {
+    const { ctx, page } = await open();
+    const bodies = [];
+    page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/magic") && bodies.push(JSON.parse(r.postData())));
+    await firstVersion(page, "a snake game that reveals my CV");
+    assert.equal(bodies[0].device.touch, false);
+    const f = sandboxFrame(page);
+    await f.waitForSelector("#sg-c");
+    await f.click("#sg-c");
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(400);
+    await shot(page, "12-snake-desktop-light");
+    await ctx.close();
+});
+
 await test("desktop dark: default page and a version", async () => {
     const { ctx, page } = await open({ dark: true });
     await shot(page, "08-default-desktop-dark");

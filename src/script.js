@@ -173,7 +173,7 @@ const term = {
         for (const s of list) {
             const b = document.createElement("button");
             b.type = "button";
-            b.className = "rounded-full border border-ink/20 px-3 py-1 text-xs transition-colors hover:border-ember hover:text-ember dark:border-bone/20";
+            b.className = "rounded-full border border-ink/20 px-3 py-2 text-xs sm:py-1 transition-colors hover:border-ember hover:text-ember dark:border-bone/20";
             b.textContent = s;
             b.addEventListener("click", () => onPick(s));
             box.append(b);

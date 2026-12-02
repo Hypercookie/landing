@@ -10,7 +10,7 @@
 
 import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { checkVersion, VERSION, LIMITS } from "../src/magic/guard.js";
+import { checkVersion, cleanDevice, VERSION, LIMITS } from "../src/magic/guard.js";
 import { RateLimiter, Budget, ipHasher } from "./lib/limits.mjs";
 import { runPipeline, PipelineError } from "./lib/pipeline.mjs";
 import { createAnthropicLlm } from "./lib/llm.mjs";
@@ -26,7 +26,7 @@ export function settingsFromEnv(env = process.env) {
         apiKey: env.ANTHROPIC_API_KEY ?? "",
         model: env.MAGIC_MODEL || "claude-haiku-5-5",
         review: env.MAGIC_REVIEW !== "0",
-        maxOutputTokens: num(env.MAGIC_MAX_OUTPUT_TOKENS, 8000),
+        maxOutputTokens: num(env.MAGIC_MAX_OUTPUT_TOKENS, 12000),
         allowedOrigins: (env.ALLOWED_ORIGINS || "https://mlrjs.de").split(",").map((s) => s.trim()).filter(Boolean),
         trustProxy: env.TRUST_PROXY || "none", // none | cloudflare | xff
         maxPrompt: num(env.MAX_PROMPT_CHARS, LIMITS.prompt),
@@ -130,8 +130,8 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
             if (e.message === "too_large") return fail(res, 413, "bad_request", "request too large", { ...cors, Connection: "close" });
             return fail(res, 400, "bad_request", "invalid JSON", cors);
         }
-        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((k) => !["prompt", "version", "feedback"].includes(k)))
-            return fail(res, 400, "bad_request", "expected { prompt, version, feedback? }", cors);
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((k) => !["prompt", "version", "feedback", "device"].includes(k)))
+            return fail(res, 400, "bad_request", "expected { prompt, version, feedback?, device? }", cors);
         const prompt = typeof body.prompt === "string" ? body.prompt.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim() : "";
         if (!prompt) return fail(res, 400, "bad_request", "prompt is empty", cors);
         if (prompt.length > s.maxPrompt) return fail(res, 400, "prompt_too_long", `keep it under ${s.maxPrompt} characters.`, cors);
@@ -165,6 +165,7 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
                 prompt,
                 version,
                 feedback,
+                device: cleanDevice(body.device),
                 review: s.review,
                 onUsage: (u) => budget.add(u),
                 onStage: (stage, info = {}) => {

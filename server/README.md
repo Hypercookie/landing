@@ -41,7 +41,7 @@ node test/e2e/run.mjs                                     # browser tests (Playw
 | `MAGIC_ENABLED` | `1` | `0` is the kill switch: the first wish gets "the magic is switched off right now". |
 | `MAGIC_MODEL` | `claude-haiku-5-5` | |
 | `MAGIC_REVIEW` | `1` | `0` skips the reviewer call. This is cheaper but not recommended. |
-| `MAGIC_MAX_OUTPUT_TOKENS` | `8000` | Caps the author's output tokens. |
+| `MAGIC_MAX_OUTPUT_TOKENS` | `12000` | Caps the author's output tokens. |
 | `MAGIC_MOCK` | off | `1` uses the keyword mock model, for demos and tests. |
 | `ALLOWED_ORIGINS` | `https://mlrjs.de` | Comma separated. |
 | `TRUST_PROXY` | `none` | `cloudflare` reads `CF-Connecting-IP`, `xff` reads `X-Forwarded-For`. Only set this behind that proxy. |
@@ -51,7 +51,7 @@ node test/e2e/run.mjs                                     # browser tests (Playw
 | `DAILY_BUDGET_USD` | `1` | Counted from real token usage. Resets at 00:00 UTC. |
 | `PRICE_INPUT_PER_MTOK` / `PRICE_CACHED_PER_MTOK` / `PRICE_OUTPUT_PER_MTOK` | `0.1` / `0.01` / `0.5` | Prices in USD per million tokens. Update them if you change the model. |
 
-A typical request costs about $0.002 to $0.004: one author call and one review. The worst case, with a retry, is about $0.012. With the defaults, one IP can spend at most about $0.36 a day and everyone together at most $1.
+A typical request costs about $0.002 to $0.004: one author call and one review. The worst case, with a retry, is about $0.02. With the defaults, one IP can spend at most about $0.60 a day and everyone together at most $1.
 
 ## Deploy (k3s)
 

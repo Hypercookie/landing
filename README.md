@@ -43,6 +43,8 @@ On phones, the bar uses two rows with short labels.
 
 The default page stays as it was. The feature's JavaScript (`src/magic/*.js`, about 35 KB) is loaded only on first use. The default page gains only the chip and a few hundred bytes of inline head script, so the 512KB Club budget holds.
 
+**Phones.** Each wish carries the visitor's screen size and whether it is a touch screen. The model is told to build for that device first: everything fits the width, tap targets are at least 40px, games get on-screen controls and swipes as well as keys, and scrolling is never trapped outside a game area. The reviewer rejects results that clearly can't be used on that device, such as a keyboard-only game on a phone. The bar itself has phone-sized tap targets and 16px inputs, so iOS doesn't zoom in on focus.
+
 ## 2. How it works
 
 ```
@@ -130,14 +132,14 @@ All of these are enforced in the proxy, in this order:
 | Global rate limit | 30 per minute, 600 per day |
 | Concurrent requests | 4 |
 | Daily spend cap (reserves the worst case before the call, counts real token usage after) | $1 per UTC day |
-| Output size | 8,000 output tokens; css 12,000, html 8,000, js 12,000 characters |
+| Output size | 12,000 output tokens; css 12,000, html 8,000, js 16,000 characters; 70 s per model call |
 | Model calls per wish | 2 (author + reviewer), at most 4 with the one retry |
 
 **Expected cost** with Claude Haiku 5.5 ($0.10 per million input tokens, $0.50 per million output tokens):
 
 - a typical wish costs about $0.002 to $0.004;
-- the worst case is about $0.012;
-- the defaults cap one IP at about $0.36 a day and everyone together at $1 a day.
+- the worst case (two author and two reviewer calls at full size) is about $0.02;
+- the defaults cap one IP at about $0.60 a day and everyone together at $1 a day.
 
 On top of this, set a monthly spend limit on a dedicated Anthropic workspace. That cap holds even if the proxy has a bug.
 
@@ -155,7 +157,7 @@ npm run dev:proxy              # page + proxy on http://localhost:3000 with the 
 ANTHROPIC_API_KEY=sk-ant-... node server/dev.mjs     # same, with the real model
 ```
 
-The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, reset. It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it) and `drop the intro` (the frame's CV check catches it).
+The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, upside down, reset, and "snake"/"game" (a playable snake game with touch controls that reveals one CV entry per cherry). It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it) and `drop the intro` (the frame's CV check catches it).
 
 After changing classes in `src/index.html`, rebuild the CSS with `npx @tailwindcss/cli -i ./src/styles.css -o ./src/output.css`.
 
@@ -207,8 +209,8 @@ CI: `.github/workflows/magic-proxy.yml` runs the unit tests, builds the proxy im
 ## 8. Tests
 
 ```bash
-npm test                       # 39 unit tests (node:test), no browser, no key
-node test/e2e/run.mjs          # 15 browser tests (Playwright, Chromium), mock model
+npm test                       # 43 unit tests (node:test), no browser, no key
+node test/e2e/run.mjs          # 18 browser tests (Playwright, Chromium), mock model
 SHOTS=/some/dir node test/e2e/run.mjs     # also keep the screenshots (never commit them: public repo)
 node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternatives as screenshots
 ```

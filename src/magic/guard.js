@@ -11,7 +11,18 @@
 
 export const VERSION = 2;
 
-export const LIMITS = { css: 12000, html: 8000, js: 12000, note: 160, prompt: 280, feedback: 1500 };
+export const LIMITS = { css: 12000, html: 8000, js: 16000, note: 160, prompt: 280, feedback: 1500 };
+
+// The visitor's screen, so a wish made on a phone gives a phone-friendly page. Anything odd is
+// dropped (it only steers the prompt, it is never trusted for security).
+export function cleanDevice(d) {
+    if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+    const px = (n) => (Number.isInteger(n) && n >= 200 && n <= 8000 ? n : null);
+    const w = px(d.w);
+    const h = px(d.h);
+    if (!w || !h) return null;
+    return { w, h, touch: d.touch === true, mobile: d.mobile === true || w < 640 };
+}
 
 export function emptyVersion() {
     return { v: VERSION, css: "", html: "", js: "" };
@@ -42,7 +53,7 @@ const BAD_JS = [
     ["storage", /\b(localStorage|sessionStorage|indexedDB|caches)\b|\bdocument\s*\.\s*cookie\b/],
     ["other windows", /\bwindow\s*\.\s*(open|opener|parent|top)\b|\b(opener|parent)\s*\.\s*(location|postMessage|document)\b|\btop\s*\.\s*(location|document|postMessage)\b/],
     ["postMessage", /\bpostMessage\b/],
-    ["navigation", /(?:(?<![\w$.])|\b(?:window|document|self|globalThis)\s*\.\s*)location\s*(?:=(?!=)|\.\s*(?:href\s*=(?!=)|assign|replace|reload))|\bhistory\s*\.\s*(pushState|replaceState)\b/],
+    ["navigation", /(?:(?<![\w$.]|\b(?:let|const|var)\s+)|\b(?:window|document|self|globalThis)\s*\.\s*)location\s*(?:=(?!=)|\.\s*(?:href\s*=(?!=)|assign|replace|reload))|\bhistory\s*\.\s*(pushState|replaceState)\b/],
     ["eval", /\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(|\bset(Timeout|Interval)\s*\(\s*["'`]/],
     ["dynamic import", /\bimport\s*\(/],
     ["credentials", /\bnavigator\s*\.\s*credentials\b|\bPaymentRequest\b|\bpassword\b/i],

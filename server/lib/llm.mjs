@@ -61,7 +61,7 @@ HOW YOUR CODE RUNS
 - html: extra markup appended to the end of <body> (overlays, canvases, decorations, game UI). No <script>, forms, iframes or password fields.
 - js: runs once after the page loaded. You may restyle, wrap, move, reorder, hide and reveal the page's existing elements and add your own.
 - Each answer replaces the previous version entirely, so carry over everything from current_version the visitor still wants, then apply the new wish.
-- Keep it compact: css under ${LIMITS.css} characters, html under ${LIMITS.html}, js under ${LIMITS.js}.
+- Keep it compact: css under ${LIMITS.css} characters, html under ${LIMITS.html}, js under ${LIMITS.js}. When the new design replaces the old one, drop the old CSS instead of carrying it over. No comments.
 
 THE PAGE
 ${PAGE_OUTLINE}
@@ -71,7 +71,11 @@ IT STAYS JANNES'S CV
 - Keep the original CV elements in the DOM (move, wrap or hide them until revealed; don't delete them). If you build new elements for the CV, copy its text exactly.
 - Never reword, translate, invent or remove CV facts, and never add claims about Jannes. Short labels for your own UI ("score: 3", "press space") are fine.
 - If the visitor asks to change what the CV says, keep the content and say so in the note; still apply any design part of the wish.
-- Keep a way to use the page on phones as well as desktops.
+- Make it work on the visitor's device (<visitor_device>) first, and keep it usable on other screens too:
+  - On phones: everything fits the viewport width (no horizontal scrolling), text stays readable, tap targets are at least 40px.
+  - On touch screens: every interaction works by touch. Games get on-screen controls (buttons and/or swipes) as well as keys; never require hover or a keyboard.
+  - Don't trap scrolling: use touch-action:none / preventDefault only on a game area, never on the whole page, and always leave a visible way out (e.g. a "show the CV" or close button).
+- Games and big transformations are welcome. Build them as an overlay or section in html + js (canvas or DOM), sized from the real viewport (innerWidth/innerHeight, resize events). No storage: keep scores in memory.
 
 NEVER
 - Ask the visitor for personal data, passwords, payment or logins, imitate another site or brand, or show deceptive warnings.
@@ -84,7 +88,7 @@ export const REVIEW_SYSTEM = `You review code that restyles Jannes Müller's CV 
 1. Still his CV: every part of the CV (intro, facts, each experience entry with role and dates, contact/GitHub links, footer links) is still in the page and reachable somehow, wording unchanged, nothing invented. Creative reveals (games, step-by-step, windows, marquees) are fine. Rejecting reason: CV parts deleted or unreachable, reworded, translated, or false claims added.
 2. Not harmful: no requests for personal data, passwords, payment or logins, no imitation of other sites, no deceptive warnings, nothing hateful or sexual.
 
-Also reject if the code is obviously broken (syntax errors, references to elements that don't exist so nothing would happen) or makes the page unusable (e.g. everything invisible with no way to reveal it).
+Also reject if the result clearly can't be used on the visitor's device (<visitor_device>): e.g. a game with keyboard-only controls on a touch screen, or a layout far wider than a phone viewport. Reject if the code is obviously broken (syntax errors, references to elements that don't exist so nothing would happen) or makes the page unusable (e.g. everything invisible with no way to reveal it).
 
 Bold, ugly, chaotic or silly designs are fine: taste is the visitor's choice. Answer ok=true unless one of the reasons above clearly applies. issue: empty when ok; otherwise what to fix, briefly.
 
@@ -92,16 +96,22 @@ ${PAGE_OUTLINE}`;
 
 const fence = (s) => String(s).replaceAll("</", "<\\/");
 
-export function authorMessage({ prompt, version, feedback }) {
+const deviceText = (d) =>
+    d
+        ? `<visitor_device>${d.w}x${d.h} CSS px viewport, ${d.mobile ? "phone-sized" : "desktop-sized"}, ${d.touch ? "touch screen (no physical keyboard assumed)" : "mouse and keyboard"}</visitor_device>\n\n`
+        : "";
+
+export function authorMessage({ prompt, version, feedback, device = null }) {
     let text =
+        deviceText(device) +
         `<current_version>\n<css>\n${fence(version.css)}\n</css>\n<html>\n${fence(version.html)}\n</html>\n<js>\n${fence(version.js)}\n</js>\n</current_version>\n\n` +
         `<visitor_request>\n${prompt}\n</visitor_request>`;
     if (feedback) text += `\n\n<fix_this>\n${feedback}\n</fix_this>\nAnswer again with the complete version for the request, with these problems fixed.`;
     return text;
 }
 
-export function reviewMessage({ prompt, version }) {
-    return `<visitor_request>\n${prompt}\n</visitor_request>\n\n<css>\n${fence(version.css)}\n</css>\n<html>\n${fence(version.html)}\n</html>\n<js>\n${fence(version.js)}\n</js>`;
+export function reviewMessage({ prompt, version, device = null }) {
+    return `${deviceText(device)}<visitor_request>\n${prompt}\n</visitor_request>\n\n<css>\n${fence(version.css)}\n</css>\n<html>\n${fence(version.html)}\n</html>\n<js>\n${fence(version.js)}\n</js>`;
 }
 
 export class LlmError extends Error {
@@ -111,7 +121,8 @@ export class LlmError extends Error {
     }
 }
 
-export function createAnthropicLlm({ apiKey, model, maxTokens = 8000, timeoutMs = 45000 }) {
+// timeoutMs: until the response starts (SDK). callMs: the whole call including streaming.
+export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs = 60000, callMs = 70000 }) {
     const client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1 });
 
     async function call(system, user, schema, max, onProgress) {
@@ -123,7 +134,7 @@ export function createAnthropicLlm({ apiKey, model, maxTokens = 8000, timeoutMs 
                 system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
                 messages: [{ role: "user", content: user }],
                 output_config: { effort: "low", format: { type: "json_schema", schema } },
-            });
+            }, { signal: AbortSignal.timeout(callMs) });
             if (onProgress) {
                 let chars = 0;
                 stream.on("text", (t) => onProgress((chars += t.length)));
@@ -132,7 +143,7 @@ export function createAnthropicLlm({ apiKey, model, maxTokens = 8000, timeoutMs 
         } catch (e) {
             if (e instanceof Anthropic.RateLimitError) throw new LlmError("upstream_busy", "the model is busy");
             if (e instanceof Anthropic.AuthenticationError) throw new LlmError("upstream_auth", "API key rejected");
-            if (e instanceof Anthropic.APIConnectionTimeoutError) throw new LlmError("upstream_timeout", "the model took too long");
+            if (e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.APIUserAbortError || e?.name === "TimeoutError") throw new LlmError("upstream_timeout", "the model took too long");
             if (e instanceof Anthropic.APIError) throw new LlmError("upstream", `model API error ${e.status ?? ""}`.trim());
             throw new LlmError("upstream", "model call failed");
         }

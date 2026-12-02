@@ -1,6 +1,8 @@
 // A stand-in for the model for local development, e2e tests and demos without an API key.
 // Keyword matching only; it answers in exactly the same JSON shape as the real author/reviewer.
 
+import { SNAKE_CSS, SNAKE_HTML, SNAKE_JS } from "./mock-snake.mjs";
+
 const LOOKS = [
     [/\bdark\b/, ":root{--color-bone:#0b0d12;--color-ink:#ede8df;--color-slate:#ede8df}"],
     [/\bpink\b/, ":root{--color-ember:#e83e8c}"],
@@ -27,6 +29,9 @@ export function mockAuthor({ prompt, version, feedback }) {
     if (/\bbroken\b/.test(p)) return { note: "oops", css: "", html: "", js: "this is not javascript (" };
     if (/\bhide (the )?cv\b|\bremove everything\b/.test(p))
         return { note: "Hid it all.", css: version.css, html: "", js: "document.querySelector('main').remove()" };
+    if (/\b(snake|game)\b/.test(p))
+        return { note: "A snake game: every cherry reveals the next part of the CV.", css: SNAKE_CSS, html: SNAKE_HTML, js: SNAKE_JS };
+    if (/\b(upside down|flip)\b/.test(p)) return { note: "The world is upside down now.", css: version.css + "\nmain{transform:rotate(180deg)}", html: version.html, js: version.js };
     let css = version.css;
     for (const [re, rule] of LOOKS) if (re.test(p)) css += (css ? "\n" : "") + rule;
     let html = version.html;

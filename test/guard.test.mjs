@@ -142,3 +142,15 @@ test("js: navigation through window/document.location is still caught", () => {
     for (const js of ["window.location='https://x'", "document.location.href='x'", "self.location.assign('x')", "globalThis.location = 'x'", "location.href='x'"])
         assert.ok(checkVersion(v({ js })).length, js);
 });
+
+test("cleanDevice: only sane numbers and booleans get through", async () => {
+    const { cleanDevice } = await import("../src/magic/guard.js");
+    assert.deepEqual(cleanDevice({ w: 390, h: 844, touch: true, mobile: true }), { w: 390, h: 844, touch: true, mobile: true });
+    assert.deepEqual(cleanDevice({ w: 1440, h: 900, touch: "yes" }), { w: 1440, h: 900, touch: false, mobile: false });
+    assert.equal(cleanDevice({ w: 390, h: 844 }).mobile, true, "narrow means phone");
+    for (const bad of [null, [], "x", { w: 1e9, h: 800 }, { w: 390.5, h: 800 }, { w: "390", h: 800 }, { w: 390 }]) assert.equal(cleanDevice(bad), null);
+});
+
+test("js: a variable called location is fine", () => {
+    ok({ js: "let location = { x: 1, y: 2 }; const location2 = 1" });
+});

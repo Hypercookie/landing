@@ -41,7 +41,7 @@ test("settings: safe defaults", () => {
 test("streams stages and a valid version", async () => {
     const p = await start();
     try {
-        const res = await post(p.url, { prompt: "make it pink", version: emptyVersion() });
+        const res = await post(p.url, { prompt: "make it pink", version: emptyVersion(), device: { w: 390, h: 844, touch: true, mobile: true } });
         assert.equal(res.status, 200);
         assert.match(res.headers.get("content-type"), /ndjson/);
         assert.equal(res.headers.get("access-control-allow-origin"), ORIGIN);

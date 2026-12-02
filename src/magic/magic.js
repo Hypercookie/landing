@@ -14,7 +14,7 @@ const KEY = "magic.v2";
 const BOOT = "magic.boot";
 const NOTICE = "magic.notice";
 const MAX_STACK = 30;
-const TIMEOUT_MS = 100000;
+const TIMEOUT_MS = 160000;
 const ALIVE_MS = 6000;
 
 export const SUGGESTIONS = ["make it brutalist", "90s newspaper", "a snake game that reveals my CV", "dark and neon green", "make it snow"];
@@ -175,7 +175,10 @@ function placeFrame() {
     if (!frame || !bar) return;
     const h = Math.ceil(bar.getBoundingClientRect().height);
     frame.style.top = `${h}px`;
+    // replaced elements don't stretch between top and bottom, so give it a height; dvh follows
+    // mobile browser toolbars
     frame.style.height = `calc(100% - ${h}px)`;
+    frame.style.height = `calc(100dvh - ${h}px)`;
 }
 
 function openLink(url) {
@@ -249,7 +252,8 @@ button[aria-pressed=true]{background:#0b0d12;color:#ede8df;text-decoration:none}
 .status{max-width:1152px;margin:4px auto 0;min-height:0}
 .status:empty{display:none}
 .status.error{font-weight:700}
-@media (max-width:639px){.long{display:none}.short{display:inline}.bar{padding:6px 10px}.row{gap:6px}form{order:3;flex-basis:100%}.tools{margin-left:auto}button{padding:4px 7px}}
+@media (max-width:639px){.long{display:none}.short{display:inline}.count{display:none}button .short{font-size:16px;line-height:1}.bar{padding:6px 10px 8px}.row{gap:4px 6px}.msg{flex:1 1 auto}form{order:3;flex-basis:100%;padding:3px 3px 3px 14px}.tools{margin-left:auto;gap:0}button{padding:8px 8px}}
+@media (pointer:coarse){input{font-size:16px;padding:6px 0}button{min-height:20px;padding:8px 10px}.send{padding:8px 16px}}
 `;
 
 function renderBar() {
@@ -268,7 +272,7 @@ function renderBar() {
             `<style>${BAR_CSS}</style><div class="bar"><div class="row">` +
             `<span class="msg">✦ <span class="long">You're seeing your own magical version of this page</span><span class="short">your version</span><span class="count"></span></span>` +
             `<form><input name="p" maxlength="${LIMITS.prompt}" autocomplete="off" placeholder="make a wish…" aria-label="Describe a change to this page"><button class="send" type="submit">cast ✦</button></form>` +
-            `<span class="tools"><button class="undo" type="button">undo</button><button class="redo" type="button">redo</button>` +
+            `<span class="tools"><button class="undo" type="button" aria-label="undo"><span class="long">undo</span><span class="short" aria-hidden="true">↶</span></button><button class="redo" type="button" aria-label="redo"><span class="long">redo</span><span class="short" aria-hidden="true">↷</span></button>` +
             `<button class="cmp" type="button" aria-pressed="false" title="Hold to see the original page"><span class="long">hold to compare</span><span class="short">compare</span></button>` +
             `<button class="reset" type="button" title="Reset to the original page"><span class="long">break the spell</span><span class="short">reset</span></button></span>` +
             `</div><div class="status" role="status" aria-live="polite"></div></div>`;
@@ -390,6 +394,14 @@ export function handle(line) {
 // ---------------------------------------------------------------------------------------------
 // Talking to the proxy: NDJSON stream of stage lines, then "done" or "error".
 
+// The visitor's screen goes with each wish, so a wish made on a phone gives a phone-friendly page.
+const device = () => ({
+    w: Math.round(innerWidth),
+    h: Math.round(innerHeight),
+    touch: matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0,
+    mobile: matchMedia("(max-width: 639px)").matches,
+});
+
 const STAGES = {
     writing: (l) => `brewing${l.chars ? ` · ${(l.chars / 1000).toFixed(1)}k chars` : ""}${l.attempt > 1 ? " (second try)" : ""}`,
     checking: () => "checking the spell",
@@ -424,7 +436,7 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
     let result = null;
     let failure = null;
     try {
-        const body = { prompt, version: base };
+        const body = { prompt, version: base, device: device() };
         if (feedback) body.feedback = feedback.slice(0, LIMITS.feedback);
         const res = await fetch(API, {
             method: "POST",
