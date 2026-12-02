@@ -21,7 +21,7 @@ export function cleanDevice(d) {
     const w = px(d.w);
     const h = px(d.h);
     if (!w || !h) return null;
-    return { w, h, touch: d.touch === true, mobile: d.mobile === true || w < 640 };
+    return { w, h, touch: d.touch === true, mobile: d.mobile === true || w < 640, dark: d.dark === true };
 }
 
 export function emptyVersion() {
@@ -36,7 +36,10 @@ export function isEmpty(v) {
 // tags have no business in a restyle.
 const BAD_TAGS = /<\s*\/?\s*(script|iframe|frame|frameset|object|embed|applet|form|meta|base|link|portal|noscript|html|head|body|title)\b/i;
 const PASSWORD = /<\s*input\b[^>]*\btype\s*=\s*["']?\s*password/i;
-const EXTERNAL_ATTR = /\b(href|src|srcset|action|formaction|poster|data|background|xlink:href|ping)\s*=\s*["']?\s*(https?:|\/\/|javascript:|vbscript:|file:|ftp:)/i;
+// Links may point anywhere (a rebuilt page links to the CV's sites); a click is routed through the
+// parent, which only opens links from the original page. Anything that loads a resource may not.
+const EXTERNAL_ATTR = /\b(src|srcset|action|formaction|poster|data|background|xlink:href|ping)\s*=\s*["']?\s*(https?:|\/\/|javascript:|vbscript:|file:|ftp:)/i;
+const SCRIPT_HREF = /\bhref\s*=\s*["']?\s*(javascript:|vbscript:|data:|file:)/i;
 const CSS_EXTERNAL_URL = /url\(\s*(["']?)\s*(?!data:|#)[^)]/i;
 
 // Browser APIs that reach the network, other windows or storage, or run strings as code. The
@@ -96,7 +99,8 @@ export function checkVersion(v) {
     const tag = BAD_TAGS.exec(html);
     if (tag) errors.push(`html: <${tag[1].toLowerCase()}> is not allowed (put code in js, no forms/frames/meta)`);
     if (PASSWORD.test(html)) errors.push("html: password fields are not allowed");
-    if (EXTERNAL_ATTR.test(html)) errors.push("html: links and sources must not point to other sites (use data: URIs or #anchors)");
+    if (EXTERNAL_ATTR.test(html)) errors.push("html: sources must not load from other sites (use data: URIs; plain <a href> links are fine)");
+    if (SCRIPT_HREF.test(html)) errors.push("html: href must be a normal link (https:, mailto:, #anchor), not javascript:/data:");
     if (CSS_EXTERNAL_URL.test(html)) errors.push("html: url() may only use data: URIs");
 
     if (/<\/\s*script/i.test(js)) errors.push("js: must not contain </script");

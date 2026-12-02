@@ -61,7 +61,9 @@ test("html: no scripts, frames, forms, passwords, document tags, external refs",
     bad({ html: "<input type=password>" }, /password/);
     bad({ html: '<img src="https://evil.example/t.gif">' }, /other sites/);
     bad({ html: '<img src="//evil.example/t.gif">' }, /other sites/);
-    bad({ html: '<a href="javascript:alert(1)">x</a>' }, /other sites/);
+    ok({ html: '<a href="https://www.knime.com/">KNIME</a><a href="mailto:jannes@mlrjs.eu">mail</a><a href="impressum.html">Impressum</a>' });
+    bad({ html: '<a href="javascript:alert(1)">x</a>' }, /normal link/);
+    bad({ html: '<a href="data:text/html,<b>x</b>">x</a>' }, /normal link/);
     bad({ html: '<a href=" JAVASCRIPT:alert(1)">x</a>' });
     bad({ html: '<video poster="https://evil.example/p.png">' });
     bad({ html: '<svg><image xlink:href="https://evil.example/i.png"/></svg>' });
@@ -145,8 +147,8 @@ test("js: navigation through window/document.location is still caught", () => {
 
 test("cleanDevice: only sane numbers and booleans get through", async () => {
     const { cleanDevice } = await import("../src/magic/guard.js");
-    assert.deepEqual(cleanDevice({ w: 390, h: 844, touch: true, mobile: true }), { w: 390, h: 844, touch: true, mobile: true });
-    assert.deepEqual(cleanDevice({ w: 1440, h: 900, touch: "yes" }), { w: 1440, h: 900, touch: false, mobile: false });
+    assert.deepEqual(cleanDevice({ w: 390, h: 844, touch: true, mobile: true, dark: true }), { w: 390, h: 844, touch: true, mobile: true, dark: true });
+    assert.deepEqual(cleanDevice({ w: 1440, h: 900, touch: "yes" }), { w: 1440, h: 900, touch: false, mobile: false, dark: false });
     assert.equal(cleanDevice({ w: 390, h: 844 }).mobile, true, "narrow means phone");
     for (const bad of [null, [], "x", { w: 1e9, h: 800 }, { w: 390.5, h: 800 }, { w: "390", h: 800 }, { w: 390 }]) assert.equal(cleanDevice(bad), null);
 });

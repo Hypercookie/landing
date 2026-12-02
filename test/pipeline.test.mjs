@@ -124,3 +124,11 @@ test("syntax errors in js are caught before the reviewer, without running the co
     assert.match(llm.calls.author[1].feedback, /syntax error/);
     assert.equal(llm.calls.review.length, 1);
 });
+
+test("mock: a full rebuild passes the reviewer, a plain removal doesn't", async () => {
+    const llm = createMockLlm({ delayMs: 0 });
+    const r = await runPipeline({ llm, prompt: "make this cocktail themed", version: emptyVersion() });
+    assert.match(r.version.js, /remove\(\)/);
+    assert.match(r.version.html, /KNIME/);
+    await assert.rejects(runPipeline({ llm, prompt: "remove everything", version: emptyVersion() }), (e) => e.code === "rejected");
+});

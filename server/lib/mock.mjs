@@ -2,6 +2,7 @@
 // Keyword matching only; it answers in exactly the same JSON shape as the real author/reviewer.
 
 import { SNAKE_CSS, SNAKE_HTML, SNAKE_JS } from "./mock-snake.mjs";
+import { COCKTAIL_CSS, COCKTAIL_HTML, COCKTAIL_JS } from "./mock-cocktail.mjs";
 
 const LOOKS = [
     [/\bdark\b/, ":root{--color-bone:#0b0d12;--color-ink:#ede8df;--color-slate:#ede8df}"],
@@ -29,6 +30,7 @@ export function mockAuthor({ prompt, version, feedback }) {
     if (/\bbroken\b/.test(p)) return { note: "oops", css: "", html: "", js: "this is not javascript (" };
     if (/\bhide (the )?cv\b|\bremove everything\b/.test(p))
         return { note: "Hid it all.", css: version.css, html: "", js: "document.querySelector('main').remove()" };
+    if (/\bcocktail/.test(p)) return { note: "Welcome to the bar: the CV is on the menu tonight.", css: COCKTAIL_CSS, html: COCKTAIL_HTML, js: COCKTAIL_JS };
     if (/\b(snake|game)\b/.test(p))
         return { note: "A snake game: every cherry reveals the next part of the CV.", css: SNAKE_CSS, html: SNAKE_HTML, js: SNAKE_JS };
     if (/\b(upside down|flip)\b/.test(p)) return { note: "The world is upside down now.", css: version.css + "\nmain{transform:rotate(180deg)}", html: version.html, js: version.js };
@@ -58,7 +60,8 @@ export function createMockLlm({ delayMs = 300 } = {}) {
         review: async ({ prompt, version }) => {
             await wait();
             if (/reviewer-reject/.test(prompt)) return { data: { ok: false, issue: "Mock reviewer rejects on purpose." }, usage };
-            if (/\.remove\(\)/.test(version.js)) return { data: { ok: false, issue: "The CV content is removed and unreachable." }, usage };
+            // like the real reviewer: removing the original is fine if the information is rebuilt
+            if (/\.remove\(\)/.test(version.js) && !/KNIME/.test(version.html)) return { data: { ok: false, issue: "The CV content is removed and unreachable." }, usage };
             return { data: { ok: true, issue: "" }, usage };
         },
     };

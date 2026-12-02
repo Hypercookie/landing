@@ -11,6 +11,7 @@ import { chromium, devices } from "../pw.mjs";
 import { createDevServer } from "../../server/dev.mjs";
 import { settingsFromEnv } from "../../server/magic-proxy.mjs";
 import { createMockLlm } from "../../server/lib/mock.mjs";
+import { CV_TEXT } from "../../server/lib/llm.mjs";
 
 const SHOTS = process.env.SHOTS || join(tmpdir(), "magic-e2e");
 mkdirSync(SHOTS, { recursive: true });
@@ -33,7 +34,7 @@ async function test(name, fn) {
         console.log(`ok   ${name} (${Date.now() - t} ms)`);
     } catch (e) {
         results.push({ name, ok: false });
-        console.log(`FAIL ${name}\n     ${String(e.stack || e).split("\n").slice(0, 4).join("\n     ")}`);
+        console.log(`FAIL ${name}\n     ${String(e.stack || e).split("\n").slice(0, 14).join("\n     ")}`);
     }
 }
 
@@ -95,7 +96,7 @@ await test("default page: chip visible, no bar, no frame, feature not loaded", a
     assert.equal(await bar(page).count(), 0);
     assert.equal(await page.locator("iframe").count(), 0);
     assert.ok(!requests.some((u) => u.includes("/magic/")), "magic.js must load lazily");
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
     await shot(page, "01-default-desktop-light");
     await ctx.close();
 });
@@ -125,7 +126,7 @@ await test("a wish renders in the sandboxed frame with the bar on top, and survi
     await page.reload();
     await page.waitForSelector("iframe[sandbox]");
     assert.match(await barText(page, ".count"), /1 change/);
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
     await ctx.close();
 });
 
@@ -325,7 +326,7 @@ await test("phone, light and dark: bar fits, frame below it, no horizontal scrol
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await page.waitForTimeout(400);
         await shot(page, `07-version-phone-${dark ? "dark" : "light"}`);
-        assert.deepEqual(errors, []);
+        assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
         await ctx.close();
     }
 });
@@ -358,7 +359,7 @@ await test("phone: 'render this as a snake game' gives a playable touch game tha
     await f.tap("#sg-exit");
     assert.ok(await f.isVisible("h1"));
     assert.ok(await f.isVisible("[data-c=intro]"));
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
     await ctx.close();
 });
 
@@ -390,6 +391,101 @@ await test("desktop: the snake game works with the keyboard too", async () => {
     await page.keyboard.press("ArrowDown");
     await page.waitForTimeout(400);
     await shot(page, "12-snake-desktop-light");
+    await ctx.close();
+});
+
+await test("the model's verbatim CV (CV_TEXT) matches the page", async () => {
+    const { ctx, page } = await open();
+    const pieces = await page.evaluate(() => {
+        const n = (e) => e.textContent.replace(/\s+/g, " ").trim();
+        const q = (s) => [...document.querySelectorAll(s)];
+        return [
+            n(q("h1")[0]),
+            n(q("[data-c=intro]")[0]),
+            ...q("[data-c=facts] dd").map(n),
+            ...q("[data-c=org]").map(n),
+            ...q("[data-c=role]").flatMap((e) => n(e).split(/\s+·\s+/)),
+            ...q("[data-c=tags] a").map(n),
+            ...q("a[href]:not([data-c=tags] a)").map((a) => a.getAttribute("href")).filter((h) => /^(https?:|mailto:|impressum|datenschutz)/.test(h) && !/k3s\.io|512kb/.test(h)),
+        ];
+    });
+    for (const p of pieces) assert.ok(CV_TEXT.includes(p), `CV_TEXT is missing "${p}" (update server/lib/llm.mjs)`);
+    await ctx.close();
+});
+
+for (const mobile of [false, true]) {
+    await test(`${mobile ? "phone" : "desktop"}: a cocktail theme may rebuild the page from scratch, as long as the CV information stays`, async () => {
+        const { ctx, page, errors } = await open({ mobile, dark: mobile });
+        await firstVersion(page, "make this cocktail themed");
+        const f = sandboxFrame(page);
+        await f.waitForSelector("#bar .drink");
+        assert.equal(await f.locator("body > main").count(), 0, "the original structure is gone");
+        assert.equal(await f.locator("#bar .drink").count(), 6);
+        await page.waitForTimeout(1800); // the frame's information check runs ~1.2 s after load
+        assert.match(await barText(page, ".status"), /on the menu/, "no 'parts went missing' fix was needed");
+        assert.match(await barText(page, ".count"), /1 change/);
+        assert.equal(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no horizontal scroll");
+        await shot(page, `13-cocktail-${mobile ? "phone-dark" : "desktop-light"}`);
+        if (!mobile) {
+            const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: 5000 }), f.click("#bar a[href*=knime]")]);
+            assert.match(popup.url(), /knime\.com/);
+        }
+        assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
+        await ctx.close();
+    });
+}
+
+await test("light and dark: the wish carries the scheme, the version follows the system setting live", async () => {
+    const { ctx, page, errors } = await open({ dark: false });
+    const bodies = [];
+    page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/magic") && bodies.push(JSON.parse(r.postData())));
+    await firstVersion(page, "make this cocktail themed");
+    assert.equal(bodies[0].device.dark, false);
+    const f = sandboxFrame(page);
+    await f.waitForSelector("#bar .drink");
+    const colours = () => f.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, fg: getComputedStyle(document.body).color }));
+    const light = await colours();
+    await shot(page, "15-cocktail-desktop-light");
+    await page.emulateMedia({ colorScheme: "dark" }); // the visitor switches the OS theme while looking at it
+    await page.waitForTimeout(300);
+    const dark = await colours();
+    assert.notEqual(light.bg, dark.bg, "background follows the scheme without a reload");
+    assert.equal(await page.evaluate(() => document.querySelector("iframe").style.background), "rgb(11, 13, 18)", "frame backdrop follows too");
+    await shot(page, "16-cocktail-desktop-dark");
+    // contrast stays readable in both
+    const lum = (c) => {
+        const [r, g, b] = c.match(/\d+/g).map(Number).map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = ({ bg, fg }) => (Math.max(lum(bg), lum(fg)) + 0.05) / (Math.min(lum(bg), lum(fg)) + 0.05);
+    assert.ok(ratio(light) > 7 && ratio(dark) > 7, `contrast ${ratio(light).toFixed(1)} / ${ratio(dark).toFixed(1)}`);
+    // the next wish says "dark"
+    await prompt(page, "pink");
+    await waitStatus(page, /✦/);
+    assert.equal(bodies.at(-1).device.dark, true);
+    assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
+    await ctx.close();
+});
+
+await test("phone: the snake game in light and dark", async () => {
+    for (const dark of [false, true]) {
+        const { ctx, page } = await open({ mobile: true, dark });
+        await firstVersion(page, "snake game");
+        const f = sandboxFrame(page);
+        await f.waitForSelector("#sg-c");
+        const bg = await f.evaluate(() => getComputedStyle(document.getElementById("sg")).backgroundColor);
+        assert.equal(bg, dark ? "rgb(11, 13, 18)" : "rgb(237, 232, 223)");
+        await page.waitForTimeout(300);
+        await shot(page, `17-snake-phone-${dark ? "dark" : "light"}`);
+        await ctx.close();
+    }
+});
+
+await test("phone: a 90s newspaper restyle", async () => {
+    const { ctx, page } = await open({ mobile: true });
+    await firstVersion(page, "90s newspaper");
+    await page.waitForTimeout(400);
+    await shot(page, "14-newspaper-phone-light");
     await ctx.close();
 });
 

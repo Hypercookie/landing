@@ -82,7 +82,9 @@ Inside the frame:
 - link clicks go to the parent page as messages, and the parent opens only links that are on the original page (or Jannes's `mailto:`);
 - typing `magic` in the frame's terminal, or clicking its chip, puts the cursor in the bar's input. It never submits anything by itself.
 
-**The soft check.** After the generated code runs, the frame reports which CV texts are no longer anywhere in its DOM. Hidden is fine; deleted is not. On a fresh answer, the browser then asks the model once, automatically, to put them back.
+**The soft check.** After the generated code runs, the frame looks for the CV's information in small pieces: intro sentences, facts, organisations, roles, dates, and the required links. It compares case-, space- and dash-insensitively, anywhere in the DOM, in any structure. Hidden counts as present. If pieces are missing on a fresh answer, the browser asks the model once, automatically, to put them back.
+
+**Light and dark.** Each wish also says whether the visitor is in light or dark mode. Generated pages must support both through `prefers-color-scheme`, unless the wish asks for one fixed look. The sandboxed frame follows the system setting live, so switching the OS theme while looking at a version changes it without a reload. The reviewer rejects text that is unreadable in either scheme.
 
 ## 3. Security: two layers
 
@@ -107,9 +109,16 @@ This layer protects the site, the API key and the visitor.
 
 `guard.js` is a deny-list. It gives the model quick feedback and catches the obvious cases, but **the sandbox is the boundary**. The e2e tests include a probe version that hides every API name from the guard's regexes, for example `window["fet"+"ch"]`. The tests check that the sandbox blocks storage, cookies, fetch, XHR, parent access, `eval`, `Function`, WebRTC, WebSocket, Worker, external images and popups.
 
-### Soft layer: "it is still Jannes's CV", enforced by the prompts
+### Soft layer: "the CV information stays", enforced by the prompts
 
-The author prompt (`server/lib/llm.mjs`) gives full creative freedom: looks, layouts, animations, 3D, canvas art, games. It adds one rule: every part of the CV must stay in the page and stay reachable, with its wording unchanged and nothing invented. Creative reveals are explicitly fine: a snake game that uncovers one entry per cherry, a fake desktop with windows, a marquee.
+The author prompt (`server/lib/llm.mjs`) gives full creative freedom, and the page structure is not protected. "Make this cocktail themed" may give a bar menu where the jobs are drinks, unrecognisable as the original page. Looks, layouts, animations, 3D, canvas art and games are all fine.
+
+The rule is about **information, not structure**:
+
+- All the CV's facts must be in the page and reachable: the intro, the facts, every entry's organisation, role and dates, the email, GitHub and thesis links, and Impressum and Datenschutz.
+- Facts are copied verbatim, nothing is invented, and themed framing around them is free.
+- The model gets the CV verbatim (`CV_TEXT`), so it can rebuild the page from scratch. An e2e test keeps `CV_TEXT` in sync with `index.html`.
+- Creative reveals are explicitly fine: a snake game that uncovers one entry per cherry, a fake desktop with windows, a marquee.
 
 Three things back this up:
 
@@ -209,8 +218,8 @@ CI: `.github/workflows/magic-proxy.yml` runs the unit tests, builds the proxy im
 ## 8. Tests
 
 ```bash
-npm test                       # 43 unit tests (node:test), no browser, no key
-node test/e2e/run.mjs          # 18 browser tests (Playwright, Chromium), mock model
+npm test                       # 45 unit tests (node:test), no browser, no key
+node test/e2e/run.mjs          # 24 browser tests (Playwright, Chromium), mock model
 SHOTS=/some/dir node test/e2e/run.mjs     # also keep the screenshots (never commit them: public repo)
 node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternatives as screenshots
 ```
@@ -266,7 +275,7 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 ## 11. Known limits and open decisions
 
 - **Rate limits and budget are per process, in memory.** Run one replica. A restart resets the counters; the Anthropic workspace limit is the backstop.
-- **The CV check is textual.** It checks that the original texts are still in the DOM, not that they are visible. That is deliberate (games may hide parts until revealed); the reviewer judges reachability.
+- **The CV check is textual.** It checks that the CV's information is somewhere in the DOM, not that it is visible. That is deliberate, since games may hide parts until revealed; the reviewer judges reachability.
 - **The automatic "put the CV back" retry counts against the visitor's rate limit.**
 - **The guard is a deny-list and can be bypassed by obfuscation.** That only means the sandbox, not the guard, stops the code (see the probe test).
 - **Haiku 5.5 is the default** for speed and cost. A bigger model gives more ambitious results (games) at a higher price per wish. Change `MAGIC_MODEL` and the `PRICE_*` variables.

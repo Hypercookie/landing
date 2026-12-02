@@ -162,6 +162,7 @@ async function show() {
             "position:fixed;left:0;right:0;bottom:0;width:100%;border:0;margin:0;padding:0;z-index:2147482000;background:#ede8df;color-scheme:light dark;display:block";
         bar.after(frame);
         placeFrame();
+        paintFrame();
     }
     // Watchdog: cleared when the frame says it is alive. Still set on the next load = this
     // version hung or crashed the tab, so it is skipped then.
@@ -210,16 +211,16 @@ function onCheck(missing) {
     const pending = nudge;
     nudge = null;
     if (!missing.length) return;
-    const texts = missing.map((i) => assets.expected[i]);
+    const texts = missing.map((i) => assets.expected[i]).map((x) => (x.startsWith("href:") ? `a link to ${x.slice(5)}` : x));
     if (pending && !busy) {
         status("some parts of the CV vanished. conjuring them back…");
         send(pending.prompt, {
             base: pending.base,
             replace: true,
             feedback:
-                "After your code ran, these CV texts were no longer anywhere in the page (not even hidden):\n- " +
-                texts.slice(0, 12).join("\n- ") +
-                "\nKeep every original element in the DOM (hidden until revealed is fine) and keep the rest of the design.",
+                "After your code ran, these parts of the CV were no longer anywhere in the page (not even hidden):\n- " +
+                texts.slice(0, 16).join("\n- ") +
+                "\nPut them back verbatim, wherever they fit your design (or simply keep the original elements hidden in the DOM). Keep the rest of the design.",
         });
     } else status(`heads up: ${texts.length} part${texts.length === 1 ? " of the CV is" : "s of the CV are"} missing in this version. undo or reset brings ${texts.length === 1 ? "it" : "them"} back.`, "error");
 }
@@ -394,12 +395,18 @@ export function handle(line) {
 // ---------------------------------------------------------------------------------------------
 // Talking to the proxy: NDJSON stream of stage lines, then "done" or "error".
 
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+// The frame's own background before its page paints, so a theme switch never flashes the wrong colour.
+const paintFrame = () => frame && (frame.style.background = darkQuery.matches ? "#0b0d12" : "#ede8df");
+darkQuery.addEventListener?.("change", paintFrame);
+
 // The visitor's screen goes with each wish, so a wish made on a phone gives a phone-friendly page.
 const device = () => ({
     w: Math.round(innerWidth),
     h: Math.round(innerHeight),
     touch: matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0,
     mobile: matchMedia("(max-width: 639px)").matches,
+    dark: darkQuery.matches,
 });
 
 const STAGES = {

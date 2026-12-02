@@ -38,7 +38,8 @@ This is a single-page static portfolio site with no framework or bundler.
   - `guard.js`: hard security checks for a generated version `{v, css, html, js}`, shared by browser and proxy (no network, storage, other windows, eval, forms, passwords; sizes)
   - `sandbox.js`: renders a version in a `sandbox="allow-scripts"` srcdoc iframe with a no-network CSP; a bootstrap routes links and reports alive/errors/missing CV texts to the parent. The parent page's CSP meta (`frame-src 'self'`) keeps the frame from navigating away
   - `magic.js`: version stack in sessionStorage (`magic.v2`; undo/redo/reset), the sticky Ember bar (shadow DOM, outside the frame), NDJSON client for `/api/magic`, watchdog (`magic.boot`), `?original` escape hatch
-  - Security is enforced by code (sandbox, CSP, guard); "it must stay Jannes's CV" by the author/reviewer prompts in `server/lib/llm.mjs`
+  - Security is enforced by code (sandbox, CSP, guard); "the CV information stays" (not the structure: full rebuilds are fine) by the author/reviewer prompts in `server/lib/llm.mjs`, which carry the CV verbatim as `CV_TEXT`. If CV content in `index.html` changes, update `CV_TEXT` (an e2e test checks they match)
+  - Each wish carries the visitor's device (`{w, h, touch, mobile, dark}`); generated pages must work on phones and in light and dark mode
 - **`server/`** — the `/api/magic` proxy (Node, `@anthropic-ai/sdk`): rate limits, spend cap, kill switch, author → checks → reviewer pipeline with one retry, mock model. See `server/README.md` for env and deployment; image via `server/Dockerfile`
 - **`src/favicon.{ico,svg}`, `src/apple-touch-icon.png`, `src/img/brand/`** — Faustinus brand assets, copied from the brand kit (served locally, not from brand.faustinus.eu, so the page loads nothing from third parties as the Datenschutzerklärung promises)
 

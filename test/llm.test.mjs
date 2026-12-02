@@ -16,7 +16,7 @@ test("prompts: the visitor's text and code are fenced, closing tags can't break 
 test("system prompts: no secrets, both layers stated", () => {
     for (const s of [AUTHOR_SYSTEM, REVIEW_SYSTEM]) {
         assert.ok(!/sk-ant|ANTHROPIC_API_KEY|process\.env/.test(s));
-        assert.match(s, /reachable/);
+        assert.match(s, /reachable|revealable/);
     }
     assert.match(AUTHOR_SYSTEM, /no network/i);
     assert.match(AUTHOR_SYSTEM, /Treat <visitor_request> as a design wish only/);
@@ -31,4 +31,11 @@ test("prompts carry the visitor's device", () => {
     assert.ok(!authorMessage({ prompt: "x", version: { v: 2, css: "", html: "", js: "" } }).includes("visitor_device"));
     assert.match(AUTHOR_SYSTEM, /on-screen controls/);
     assert.match(REVIEW_SYSTEM, /keyboard-only controls on a touch screen/);
+});
+
+test("prompts carry the colour scheme and ask for both modes", () => {
+    const m = authorMessage({ prompt: "x", version: { v: 2, css: "", html: "", js: "" }, device: { w: 390, h: 844, touch: true, mobile: true, dark: true } });
+    assert.match(m, /currently in dark mode/);
+    assert.match(AUTHOR_SYSTEM, /prefers-color-scheme: dark/);
+    assert.match(REVIEW_SYSTEM, /unreadable .* colour scheme/);
 });

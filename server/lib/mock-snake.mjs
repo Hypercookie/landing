@@ -3,12 +3,14 @@
 // stays in the DOM (hidden while playing) and "show the CV" ends the game at any time.
 
 export const SNAKE_CSS = `
+:root{--sg-bg:#ede8df;--sg-fg:#0b0d12;--sg-board:#d9d2c5;--sg-card:#fff;--sg-muted:#6b7280}
+@media (prefers-color-scheme:dark){:root{--sg-bg:#0b0d12;--sg-fg:#ede8df;--sg-board:#1b1f2a;--sg-card:#1b1f2a;--sg-muted:#9ca3af}}
 body.sg-on>header,body.sg-on>main,body.sg-on>footer{display:none}
-#sg{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;gap:12px;padding:16px;overflow:auto;background:#0b0d12;color:#ede8df;font-family:var(--font-mono)}
+#sg{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;gap:12px;padding:16px;overflow:auto;background:var(--sg-bg);color:var(--sg-fg);font-family:var(--font-mono)}
 body.sg-on #sg{display:flex}
 #sg .top{display:flex;width:100%;max-width:420px;justify-content:space-between;align-items:center;gap:8px}
 #sg button{font:inherit;color:#0b0d12;background:#ff5a1f;border:0;border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
-#sg canvas{touch-action:none;border-radius:16px;background:#1b1f2a;max-width:100%}
+#sg canvas{touch-action:none;border-radius:16px;background:var(--sg-board);max-width:100%}
 #sg .pad{display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(2,56px);gap:8px}
 #sg .pad button{padding:0;font-size:22px;min-height:56px}
 #sg .pad [data-d=up]{grid-column:2}
@@ -16,9 +18,9 @@ body.sg-on #sg{display:flex}
 #sg .pad [data-d=down]{grid-column:2;grid-row:2}
 #sg .pad [data-d=right]{grid-column:3;grid-row:2}
 #sg ol{width:100%;max-width:420px;margin:0;padding:0;list-style:none;display:grid;gap:8px}
-#sg li{padding:10px 14px;border-radius:14px;background:#1b1f2a;font-size:13px;line-height:1.4}
+#sg li{padding:10px 14px;border-radius:14px;background:var(--sg-card);font-size:13px;line-height:1.4}
 #sg li b{color:#ff5a1f;font-weight:500;display:block}
-#sg .msg{font-size:13px;color:#9ca3af;text-align:center;max-width:420px}`;
+#sg .msg{font-size:13px;color:var(--sg-muted);text-align:center;max-width:420px}`;
 
 export const SNAKE_HTML = `<div id="sg" role="dialog" aria-label="Snake game that reveals the CV">
 <div class="top"><span>score <b id="sg-score">0</b></span><button type="button" id="sg-exit">show the CV</button></div>
@@ -88,7 +90,7 @@ function draw() {
   x.arc((food.x + 0.5) * cell, (food.y + 0.5) * cell, cell * 0.38, 0, 7);
   x.fill();
   snake.forEach((p, i) => {
-    x.fillStyle = i ? "#ede8df" : "#ff5a1f";
+    x.fillStyle = i ? getComputedStyle(document.documentElement).getPropertyValue("--sg-fg") : "#ff5a1f";
     x.fillRect(p.x * cell + 1, p.y * cell + 1, cell - 2, cell - 2);
   });
   if (over) { x.fillStyle = "rgba(11,13,18,.6)"; x.fillRect(0, 0, c.width, c.height); }
@@ -115,6 +117,7 @@ $("#sg-exit").addEventListener("click", () => {
   scrollTo(0, 0);
 });
 addEventListener("resize", size);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
 document.body.classList.add("sg-on");
 size();
 start();

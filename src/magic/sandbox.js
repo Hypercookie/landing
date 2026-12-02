@@ -123,19 +123,19 @@ export async function loadAssets(base = document.baseURI) {
     return assets;
 }
 
-// Texts that make up the CV. The frame reports which ones are missing from its DOM after the
-// generated code ran (hidden is fine, gone is not), and the parent asks the model once to put them
-// back. This is a soft check: the hard rules are the sandbox and guard.js.
+// The CV's information, in small pieces: what must still be somewhere in the page after the
+// generated code ran. Structure, order and look are free (a cocktail menu is fine); hidden counts
+// as present. The frame compares case-, space- and dash-insensitively, and the parent asks the
+// model once to put missing pieces back. Entries starting with "href:" are links that must exist.
+// This is a soft check: the hard rules are the sandbox and guard.js.
 export function expectedTexts(doc) {
     const pick = (sel) => [...doc.querySelectorAll(sel)].map((e) => norm(e.textContent)).filter(Boolean);
     const texts = [
-        ...pick("h1"),
-        ...pick("[data-c=intro]"),
+        ...pick("[data-c=intro]").flatMap((t) => t.split(/(?<=\.)\s+(?=[A-Z])/)),
         ...pick("[data-c=facts] dd"),
         ...pick("[data-c=org]"),
-        ...pick("[data-c=role]"),
-        ...pick("[data-c=cta] a"),
-        ...pick("footer nav a"),
+        ...pick("[data-c=role]").flatMap((t) => t.split(/\s+·\s+/)),
+        ...[...doc.querySelectorAll("[data-c=cta] a, footer nav a, [data-c=thesis] a")].map((a) => "href:" + a.getAttribute("href")),
     ];
     return [...new Set(texts)];
 }
@@ -173,8 +173,11 @@ const BOOTSTRAP = (parentOrigin, expected) => `(() => {
     });
     while (w.nextNode()) all += w.currentNode.nodeValue;
     for (const el of document.querySelectorAll("input[value],textarea")) all += " " + (el.value || "");
-    all = all.replace(/\\s+/g, " ");
-    send({ t: "check", missing: EXPECTED.map((x, i) => (all.includes(x) ? -1 : i)).filter((i) => i >= 0) });
+    const squash = (s) => String(s).toLowerCase().replace(/[\\s\\u00a0]+/g, "").replace(/[\\u2010-\\u2015\\u2212]/g, "-");
+    all = squash(all);
+    const hrefs = [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+    const has = (x) => (x.startsWith("href:") ? hrefs.some((h) => h === x.slice(5) || h.startsWith(x.slice(5))) : all.includes(squash(x)));
+    send({ t: "check", missing: EXPECTED.map((x, i) => (has(x) ? -1 : i)).filter((i) => i >= 0) });
   };
   addEventListener("load", () => { send({ t: "alive" }); setTimeout(check, 1200); });
   Object.defineProperty(window, "__sandbox", { value: Object.freeze({
