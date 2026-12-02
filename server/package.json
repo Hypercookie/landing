@@ -1,11 +1,11 @@
 {
-  "name": "landing-claude-proxy",
+  "name": "landing-magic-proxy",
   "private": true,
   "type": "module",
-  "description": "Proxy for the page's restyle-with-Claude feature: wish -> sandboxed css/html/js version",
-  "main": "claude-proxy.mjs",
+  "description": "Proxy for the page's make-a-wish restyle feature: wish -> sandboxed css/html/js version",
+  "main": "magic-proxy.mjs",
   "scripts": {
-    "start": "node claude-proxy.mjs"
+    "start": "node magic-proxy.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0"

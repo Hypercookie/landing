@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { runPipeline, PipelineError } from "../server/lib/pipeline.mjs";
 import { LlmError } from "../server/lib/llm.mjs";
 import { createMockLlm, mockAuthor } from "../server/lib/mock.mjs";
-import { emptyVersion, checkVersion } from "../src/claude/guard.js";
+import { emptyVersion, checkVersion } from "../src/magic/guard.js";
 
 const usage = { input: 100, cached: 0, output: 10 };
 const good = { note: "ok", css: "body{color:red}", html: "", js: "" };
@@ -91,7 +91,7 @@ test("non-string fields become empty strings; the note is cleaned", async () => 
 test("mock model: every scripted case behaves as the real pipeline expects", async () => {
     const llm = createMockLlm({ delayMs: 0 });
     const p = (prompt) => runPipeline({ llm, prompt, version: emptyVersion() });
-    assert.match((await p("make it dark")).version.css, /#0b0d12/);
+    assert.match((await p("make it dark")).version.css, /--color-bone:#0b0d12/);
     await assert.rejects(p("evil"), (e) => e.code === "rejected");
     await assert.rejects(p("broken"), (e) => e.code === "rejected" || e.code === "upstream");
     await assert.rejects(p("hide the cv"), (e) => e.code === "rejected");

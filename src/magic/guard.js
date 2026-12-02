@@ -1,4 +1,4 @@
-// Hard security rules for a generated version of the page. Shared by the browser (src/claude/) and the
+// Hard security rules for a generated version of the page. Shared by the browser (src/magic/) and the
 // proxy (server/), so both sides judge the same way.
 //
 // A version is { v, css, html, js }: a stylesheet, extra markup appended to <body>, and a script.

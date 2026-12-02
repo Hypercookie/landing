@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createProxy, settingsFromEnv } from "../server/claude-proxy.mjs";
+import { createProxy, settingsFromEnv } from "../server/magic-proxy.mjs";
 import { createMockLlm } from "../server/lib/mock.mjs";
-import { emptyVersion } from "../src/claude/guard.js";
+import { emptyVersion } from "../src/magic/guard.js";
 
 const ORIGIN = "https://mlrjs.de";
 
@@ -15,7 +15,7 @@ async function start(env = {}, opts = {}) {
 }
 
 const post = (url, body, headers = {}) =>
-    fetch(url + "/api/claude", {
+    fetch(url + "/api/magic", {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: ORIGIN, ...headers },
         body: typeof body === "string" ? body : JSON.stringify(body),
@@ -34,7 +34,7 @@ test("settings: safe defaults", () => {
     assert.deepEqual(s.allowedOrigins, ["https://mlrjs.de"]);
     assert.equal(s.trustProxy, "none");
     assert.equal(s.dailyBudgetUsd, 1);
-    assert.equal(settingsFromEnv({ CLAUDE_ENABLED: "0" }).enabled, false);
+    assert.equal(settingsFromEnv({ MAGIC_ENABLED: "0" }).enabled, false);
     assert.equal(settingsFromEnv({ DAILY_BUDGET_USD: "abc" }).dailyBudgetUsd, 1);
 });
 
@@ -76,10 +76,10 @@ test("origin allow-list, cross-site fetch metadata, preflight", async () => {
         assert.equal((await post(p.url, { prompt: "x", version: emptyVersion() }, { Origin: "https://evil.example" })).status, 403);
         assert.equal((await post(p.url, { prompt: "x", version: emptyVersion() }, { Origin: "" })).status, 403);
         assert.equal((await post(p.url, { prompt: "x", version: emptyVersion() }, { "Sec-Fetch-Site": "cross-site" })).status, 403);
-        const pre = await fetch(p.url + "/api/claude", { method: "OPTIONS", headers: { Origin: ORIGIN } });
+        const pre = await fetch(p.url + "/api/magic", { method: "OPTIONS", headers: { Origin: ORIGIN } });
         assert.equal(pre.status, 204);
-        assert.equal((await fetch(p.url + "/api/claude", { method: "OPTIONS", headers: { Origin: "https://evil.example" } })).status, 403);
-        assert.equal((await fetch(p.url + "/api/claude", { method: "PUT", headers: { Origin: ORIGIN } })).status, 405);
+        assert.equal((await fetch(p.url + "/api/magic", { method: "OPTIONS", headers: { Origin: "https://evil.example" } })).status, 403);
+        assert.equal((await fetch(p.url + "/api/magic", { method: "PUT", headers: { Origin: ORIGIN } })).status, 405);
         assert.equal((await fetch(p.url + "/nope")).status, 404);
         assert.equal((await fetch(p.url + "/healthz")).status, 200);
     } finally {
@@ -146,7 +146,7 @@ test("forged forwarding headers are ignored unless the proxy is trusted", async 
 test("daily budget: GET reports unavailable, POST answers 503", async () => {
     const p = await start({ DAILY_BUDGET_USD: "0.001" });
     try {
-        const g = await (await fetch(p.url + "/api/claude", { headers: { Origin: ORIGIN } })).json();
+        const g = await (await fetch(p.url + "/api/magic", { headers: { Origin: ORIGIN } })).json();
         assert.equal(g.available, false);
         const r = await post(p.url, { prompt: "pink", version: emptyVersion() });
         assert.equal(r.status, 503);
@@ -157,10 +157,10 @@ test("daily budget: GET reports unavailable, POST answers 503", async () => {
 });
 
 test("kill switch and missing key", async () => {
-    const p = await start({ CLAUDE_ENABLED: "0" });
+    const p = await start({ MAGIC_ENABLED: "0" });
     try {
         assert.equal((await post(p.url, { prompt: "pink", version: emptyVersion() })).status, 503);
-        assert.equal((await (await fetch(p.url + "/api/claude")).json()).available, false);
+        assert.equal((await (await fetch(p.url + "/api/magic")).json()).available, false);
     } finally {
         await p.close();
     }

@@ -1,4 +1,4 @@
-// HTTP proxy for the page's "restyle with Claude" feature. POST /api/claude { prompt, version,
+// HTTP proxy for the page's "restyle with Claude" feature. POST /api/magic { prompt, version,
 // feedback? } and get back a new version of the page (css/html/js) that has passed the hard checks
 // and the reviewer. The answer streams as NDJSON: progress lines, then one "done" or "error" line.
 // The Anthropic API key lives only here (env), never in a prompt or the page.
@@ -10,7 +10,7 @@
 
 import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { checkVersion, VERSION, LIMITS } from "../src/claude/guard.js";
+import { checkVersion, VERSION, LIMITS } from "../src/magic/guard.js";
 import { RateLimiter, Budget, ipHasher } from "./lib/limits.mjs";
 import { runPipeline, PipelineError } from "./lib/pipeline.mjs";
 import { createAnthropicLlm } from "./lib/llm.mjs";
@@ -21,12 +21,12 @@ const num = (v, d) => (v === undefined || v === "" || Number.isNaN(Number(v)) ? 
 export function settingsFromEnv(env = process.env) {
     return {
         port: num(env.PORT, 8080),
-        enabled: env.CLAUDE_ENABLED !== "0" && env.CLAUDE_ENABLED !== "false",
-        mock: env.CLAUDE_MOCK === "1",
+        enabled: env.MAGIC_ENABLED !== "0" && env.MAGIC_ENABLED !== "false",
+        mock: env.MAGIC_MOCK === "1",
         apiKey: env.ANTHROPIC_API_KEY ?? "",
-        model: env.CLAUDE_MODEL || "claude-haiku-5-5",
-        review: env.CLAUDE_REVIEW !== "0",
-        maxOutputTokens: num(env.CLAUDE_MAX_OUTPUT_TOKENS, 8000),
+        model: env.MAGIC_MODEL || "claude-haiku-5-5",
+        review: env.MAGIC_REVIEW !== "0",
+        maxOutputTokens: num(env.MAGIC_MAX_OUTPUT_TOKENS, 8000),
         allowedOrigins: (env.ALLOWED_ORIGINS || "https://mlrjs.de").split(",").map((s) => s.trim()).filter(Boolean),
         trustProxy: env.TRUST_PROXY || "none", // none | cloudflare | xff
         maxPrompt: num(env.MAX_PROMPT_CHARS, LIMITS.prompt),
@@ -101,7 +101,7 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
     async function handle(req, res) {
         const url = new URL(req.url, "http://x");
         if (url.pathname === "/healthz") return send(res, 200, { ok: true });
-        if (url.pathname !== "/api/claude") return fail(res, 404, "not_found", "not found");
+        if (url.pathname !== "/api/magic") return fail(res, 404, "not_found", "not found");
 
         const origin = req.headers.origin;
         const originOk = typeof origin === "string" && s.allowedOrigins.includes(origin);
@@ -118,8 +118,8 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         }
         if (req.method !== "POST") return fail(res, 405, "method_not_allowed", "use POST", { Allow: "GET, POST" });
 
-        if (!s.enabled) return fail(res, 503, "disabled", "claude is switched off right now.", cors);
-        if (!llm) return fail(res, 503, "disabled", "claude isn't configured on this server.", cors);
+        if (!s.enabled) return fail(res, 503, "disabled", "the magic is switched off right now.", cors);
+        if (!llm) return fail(res, 503, "disabled", "the magic isn't set up on this server.", cors);
         if (!originOk || req.headers["sec-fetch-site"] === "cross-site") return fail(res, 403, "forbidden", "origin not allowed");
         if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return fail(res, 415, "bad_request", "send JSON", cors);
 
@@ -145,14 +145,14 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         const ipKey = hash(clientIp(req));
         const ipHit = perIp.hit(ipKey);
         if (!ipHit.ok)
-            return fail(res, 429, "rate_limited", ipHit.scope === "day" ? "that's enough restyling for today. come back tomorrow." : `slow down a little. try again in ${ipHit.retryAfter}s.`, {
+            return fail(res, 429, "rate_limited", ipHit.scope === "day" ? "that's enough magic for today. come back tomorrow." : `slow down a little. try again in ${ipHit.retryAfter}s.`, {
                 ...cors,
                 "Retry-After": String(ipHit.retryAfter),
             });
         const gHit = global.hit("all");
-        if (!gHit.ok) return fail(res, 429, "busy", `lots of people are restyling right now. try again in ${gHit.retryAfter}s.`, { ...cors, "Retry-After": String(gHit.retryAfter) });
-        if (inFlight >= s.maxConcurrent) return fail(res, 429, "busy", "claude is busy. try again in a few seconds.", { ...cors, "Retry-After": "5" });
-        if (!budget.reserve(worstCase)) return fail(res, 503, "budget", "claude has used up today's budget. try again tomorrow.", cors);
+        if (!gHit.ok) return fail(res, 429, "busy", `lots of people are casting spells right now. try again in ${gHit.retryAfter}s.`, { ...cors, "Retry-After": String(gHit.retryAfter) });
+        if (inFlight >= s.maxConcurrent) return fail(res, 429, "busy", "the magic is busy. try again in a few seconds.", { ...cors, "Retry-After": "5" });
+        if (!budget.reserve(worstCase)) return fail(res, 503, "budget", "the magic is used up for today. come back tomorrow.", cors);
 
         inFlight++;
         const started = now();
@@ -177,14 +177,14 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
                 },
             });
             stats.ok++;
-            log(`claude ok attempts=${result.attempts} bytes=${result.version.css.length + result.version.html.length + result.version.js.length} ms=${now() - started} spent=${budget.status().spentUsd}`);
+            log(`magic ok attempts=${result.attempts} bytes=${result.version.css.length + result.version.html.length + result.version.js.length} ms=${now() - started} spent=${budget.status().spentUsd}`);
             line({ type: "done", version: result.version, note: result.note });
         } catch (e) {
             stats.failed++;
             const code = e instanceof PipelineError ? e.code : "upstream";
-            log(`claude fail code=${code} ms=${now() - started}`);
+            log(`magic fail code=${code} ms=${now() - started}`);
             const message =
-                code === "rejected" || code === "refused" ? e.message : code === "upstream_timeout" ? "claude took too long. try again." : "claude is unavailable right now. try again later.";
+                code === "rejected" || code === "refused" ? e.message : code === "upstream_timeout" ? "the spell took too long. try again." : "the magic is unavailable right now. try again later.";
             line({ type: "error", error: code, message });
         } finally {
             inFlight--;
@@ -209,7 +209,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const { server } = createProxy(settings);
     server.listen(settings.port, () => {
         const mode = settings.mock ? "mock model" : settings.apiKey ? settings.model : "NO API KEY (requests will get 503)";
-        console.log(`claude proxy on :${settings.port} · ${mode} · origins ${settings.allowedOrigins.join(",")} · budget $${settings.dailyBudgetUsd}/day`);
+        console.log(`magic proxy on :${settings.port} · ${mode} · origins ${settings.allowedOrigins.join(",")} · budget $${settings.dailyBudgetUsd}/day`);
     });
     for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => server.close(() => process.exit(0)));
 }

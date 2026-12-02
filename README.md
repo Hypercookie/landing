@@ -1,13 +1,15 @@
 [![.github/workflows/docker-publish.yml](https://github.com/Hypercookie/landing/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Hypercookie/landing/actions/workflows/docker-publish.yml)
 
-# mlrjs.de, plus "Restyle it with Claude"
+# mlrjs.de, plus "Make a wish"
 
 This is Jannes Müller's personal CV page: one static HTML page with Tailwind, served by a tiny static web server on k3s. See `CLAUDE.md` for the page itself.
 
-This branch (`redesign-with-claude`) adds a feature that lets a visitor restyle the page with Claude. The visitor describes any change, for example "turn it into a 90s newspaper", "make it snow" or "a snake game that reveals my CV". Claude writes new CSS, HTML and JavaScript. The visitor then sees **their own version** of the page.
+This branch (`redesign-with-claude`) adds a feature that lets a visitor restyle the page by making a wish. The visitor describes any change, for example "turn it into a 90s newspaper", "make it snow" or "a snake game that reveals my CV". An AI model writes new CSS, HTML and JavaScript behind the scenes. The visitor then sees **their own version** of the page.
 
 - **Private to the visitor.** The version lives only in that visitor's browser tab. Nothing changes on the server, and nobody else sees it.
 - **One click back.** Undo, redo, hold to compare and reset to original are always on screen.
+
+**Wording.** Visitors never see a vendor or product name. The feature is presented as magic: "make a wish", "cast", "break the spell". Only the operator docs below name the model provider, because you need an API key from it. The Datenschutzerklärung also names it, because that is legally required.
 
 Contents:
 
@@ -27,10 +29,10 @@ Contents:
 
 ## 1. What the visitor sees
 
-1. **Entry point.** A chip above the hero terminal says "✻ Don't like this page? Restyle it with Claude →" ("Restyle this page with Claude" on phones). Typing `claude` (or `restyle`) in the terminal does the same.
-2. **Claude session in the terminal.** The prompt changes to `✻ claude >` and five suggestion chips appear. A one-time note says the text goes to Anthropic's API through this site's server. `/undo`, `/redo`, `/reset`, `/help` and `/exit` work here too.
-3. **Progress.** While Claude works, the terminal (or the bar) shows live progress: writing, then checking the code, then reviewing the result, plus a retry if one was needed.
-4. **The visitor's version.** The page switches to the new version. A sticky **Ember bar** sits at the top: "✻ You're viewing your own version of this page · N changes". It holds:
+1. **Entry point.** A chip above the hero terminal says "✦ Don't like this page? Make a wish →" ("Restyle this page with a wish" on phones). Typing `magic` (or `wish`, `restyle`) in the terminal does the same.
+2. **Wish session in the terminal.** The prompt changes to `✦ wish >` and five suggestion chips appear. A one-time note says the text goes to an AI service through this site's server. `/undo`, `/redo`, `/reset`, `/help` and `/exit` work here too.
+3. **Progress.** While the spell is cast, the terminal (or the bar) shows live progress: brewing, then checking the spell, then polishing, plus "the spell fizzled, trying again" if a retry was needed.
+4. **The visitor's version.** The page switches to the new version. A sticky **Ember bar** sits at the top: "✦ You're seeing your own magical version of this page · N changes". It holds:
    - an input for the next change;
    - **undo** and **redo**;
    - **hold to compare**, which shows the original while held;
@@ -39,22 +41,22 @@ Contents:
 
 On phones, the bar uses two rows with short labels.
 
-The default page stays as it was. The feature's JavaScript (`src/claude/*.js`, about 35 KB) is loaded only on first use. The default page gains only the chip and a few hundred bytes of inline head script, so the 512KB Club budget holds.
+The default page stays as it was. The feature's JavaScript (`src/magic/*.js`, about 35 KB) is loaded only on first use. The default page gains only the chip and a few hundred bytes of inline head script, so the 512KB Club budget holds.
 
 ## 2. How it works
 
 ```
-visitor's wish ──▶ /api/claude (proxy, holds the API key)
+visitor's wish ──▶ /api/magic (proxy, holds the API key)
                     │ 1. checks: kill switch, origin, size, rate limits, concurrency, daily budget
                     │ 2. author call  (Claude Haiku 5.5, structured JSON {note, css, html, js}, no tools)
-                    │ 3. hard checks  (src/claude/guard.js + parse-only JS syntax check)
+                    │ 3. hard checks  (src/magic/guard.js + parse-only JS syntax check)
                     │ 4. reviewer call (same model: still the full CV? nothing harmful?)
                     │ 5. at most one retry with the problems as feedback
                     ▼
        NDJSON stream: stage lines … then {"type":"done", version, note} or {"type":"error"}
                     │
 browser ────────────┘ checks the version again (guard.js), stores it in sessionStorage,
-                      renders it inside a sandboxed iframe (src/claude/sandbox.js)
+                      renders it inside a sandboxed iframe (src/magic/sandbox.js)
 ```
 
 **A version** is `{ v: 2, css, html, js }`:
@@ -76,9 +78,9 @@ Inside the frame:
 
 - the page has an opaque origin and no network;
 - link clicks go to the parent page as messages, and the parent opens only links that are on the original page (or Jannes's `mailto:`);
-- typing `claude` in the frame's terminal, or clicking its chip, puts the cursor in the bar's input. It never submits anything by itself.
+- typing `magic` in the frame's terminal, or clicking its chip, puts the cursor in the bar's input. It never submits anything by itself.
 
-**The soft check.** After the generated code runs, the frame reports which CV texts are no longer anywhere in its DOM. Hidden is fine; deleted is not. On a fresh answer, the browser then asks Claude once, automatically, to put them back.
+**The soft check.** After the generated code runs, the frame reports which CV texts are no longer anywhere in its DOM. Hidden is fine; deleted is not. On a fresh answer, the browser then asks the model once, automatically, to put them back.
 
 ## 3. Security: two layers
 
@@ -98,10 +100,10 @@ This layer protects the site, the API key and the visitor.
 | Popups, top navigation, phishing forms | The sandbox has no `allow-popups`, `allow-top-navigation` or `allow-forms`, and the CSP has `form-action 'none'`. `guard.js` rejects `<form>`, `<iframe>`, `<script>`, `<meta>`, password inputs and external URLs. |
 | Camera, microphone, location, payment and similar | The `allow=` attribute sets every powerful feature to `'none'`. |
 | Generated code hides or fakes the "modified" bar, or presses its buttons | The bar lives in the parent page (shadow DOM, fixed brand colours), outside the frame. Frame messages are untrusted: the parent checks `event.source` and the message shape and only does safe things (open an allow-listed link, focus the input). |
-| A version freezes the tab | Watchdog: before rendering, `claude.boot` is set in sessionStorage, and the frame clears it when it has loaded. If it is still set on the next page load, the original page is shown instead (redo brings the version back). `?original` always shows the untouched page. |
+| A version freezes the tab | Watchdog: before rendering, `magic.boot` is set in sessionStorage, and the frame clears it when it has loaded. If it is still set on the next page load, the original page is shown instead (redo brings the version back). `?original` always shows the untouched page. |
 | One visitor affects others | Versions exist only in that visitor's tab (sessionStorage). The server stores nothing. |
 
-`guard.js` is a deny-list. It gives Claude quick feedback and catches the obvious cases, but **the sandbox is the boundary**. The e2e tests include a probe version that hides every API name from the guard's regexes, for example `window["fet"+"ch"]`. The tests check that the sandbox blocks storage, cookies, fetch, XHR, parent access, `eval`, `Function`, WebRTC, WebSocket, Worker, external images and popups.
+`guard.js` is a deny-list. It gives the model quick feedback and catches the obvious cases, but **the sandbox is the boundary**. The e2e tests include a probe version that hides every API name from the guard's regexes, for example `window["fet"+"ch"]`. The tests check that the sandbox blocks storage, cookies, fetch, XHR, parent access, `eval`, `Function`, WebRTC, WebSocket, Worker, external images and popups.
 
 ### Soft layer: "it is still Jannes's CV", enforced by the prompts
 
@@ -113,7 +115,7 @@ Three things back this up:
 - the browser's "missing CV texts" check, with one automatic fix;
 - the visitor can always reset.
 
-If a visitor asks to change what the CV says, Claude keeps the content, says so in its note and still applies the design part of the wish.
+If a visitor asks to change what the CV says, the model keeps the content, says so in its note and still applies the design part of the wish.
 
 ## 4. Cost and abuse controls
 
@@ -121,7 +123,7 @@ All of these are enforced in the proxy, in this order:
 
 | Control | Default |
 |---|---|
-| Kill switch | `CLAUDE_ENABLED=0` |
+| Kill switch | `MAGIC_ENABLED=0` |
 | Origin allow-list (plus `Sec-Fetch-Site`) | `https://mlrjs.de` |
 | Body size / prompt length | 64 KB / 280 characters |
 | Per-IP rate limit (salted, daily-rotating hash, never the raw IP) | 4 per minute, 30 per day |
@@ -159,48 +161,48 @@ After changing classes in `src/index.html`, rebuild the CSS with `npx @tailwindc
 
 ## 6. Configuration
 
-All configuration is environment variables of the proxy (`server/claude-proxy.mjs`). Full table: [`server/README.md`](server/README.md#configuration-environment).
+All configuration is environment variables of the proxy (`server/magic-proxy.mjs`). Full table: [`server/README.md`](server/README.md#configuration-environment).
 
 The ones that matter:
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | none | **Secret.** Without it, POST answers 503 and the chip says Claude isn't available. |
-| `CLAUDE_ENABLED` | `1` | Kill switch. |
-| `CLAUDE_MOCK` | off | `1` uses the mock model, which needs no key. Handy for a preview environment. |
-| `CLAUDE_MODEL` | `claude-haiku-5-5` | If you change it, update the `PRICE_*` variables. |
+| `ANTHROPIC_API_KEY` | none | **Secret.** Without it, POST answers 503 and the first wish gets "the magic isn't set up on this server". |
+| `MAGIC_ENABLED` | `1` | Kill switch. |
+| `MAGIC_MOCK` | off | `1` uses the mock model, which needs no key. Handy for a preview environment. |
+| `MAGIC_MODEL` | `claude-haiku-5-5` | If you change it, update the `PRICE_*` variables. |
 | `ALLOWED_ORIGINS` | `https://mlrjs.de` | Add the preview host, e.g. `https://preview.mlrjs.de`. |
 | `TRUST_PROXY` | `none` | Set `cloudflare` behind Cloudflare. Otherwise every visitor shares one IP for rate limiting. |
 | `DAILY_BUDGET_USD` | `1` | |
 
-The browser always calls `/api/claude` on the page's own origin. No frontend configuration is needed.
+The browser always calls `/api/magic` on the page's own origin. No frontend configuration is needed.
 
 ## 7. Deploying
 
 There are two pieces.
 
-1. **The static site.** Unchanged: `Dockerfile` (`lipanski/docker-static-website`) serves `src/`, including the new `src/claude/*.js`. The existing `docker-publish.yml` builds it.
+1. **The static site.** Unchanged: `Dockerfile` (`lipanski/docker-static-website`) serves `src/`, including the new `src/magic/*.js`. The existing `docker-publish.yml` builds it.
 2. **The proxy.** New: `server/Dockerfile`, built from the repository root:
    ```bash
-   docker build -f server/Dockerfile -t ghcr.io/hypercookie/landing-claude-proxy .
+   docker build -f server/Dockerfile -t ghcr.io/hypercookie/landing-magic-proxy .
    ```
-   The image is `node:22-alpine`, runs as the non-root user `node`, listens on 8080 and has `/healthz`. It contains only `server/` and `src/claude/guard.js`.
+   The image is `node:22-alpine`, runs as the non-root user `node`, listens on 8080 and has `/healthz`. It contains only `server/` and `src/magic/guard.js`.
 
-Route `/api/claude` on the site's host to the proxy, like `/api/rack` today. Without that route, the chip still appears, but Claude reports it isn't set up. The rest of the page is unaffected.
+Route `/api/magic` on the site's host to the proxy, like `/api/rack` today. Without that route, the chip still appears, but the first wish reports that the magic isn't set up. The rest of the page is unaffected.
 
 Checklist for production (details and a NetworkPolicy example in [`server/README.md`](server/README.md#deploy-k3s)):
 
 - [ ] A dedicated Anthropic workspace with a monthly spend limit, and an API key from it.
-- [ ] `kubectl create secret generic claude-proxy --from-literal=ANTHROPIC_API_KEY=sk-ant-...`
+- [ ] `kubectl create secret generic magic-proxy --from-literal=ANTHROPIC_API_KEY=sk-ant-...`
 - [ ] A Deployment with one replica (limits and budget are in memory), env from the secret, `TRUST_PROXY=cloudflare`, and `ALLOWED_ORIGINS` set.
 - [ ] A security context: `runAsNonRoot`, `readOnlyRootFilesystem`, drop all capabilities.
 - [ ] A NetworkPolicy: egress only to DNS and 443 (api.anthropic.com).
-- [ ] An Ingress or IngressRoute: `/api/claude` goes to the proxy on 8080.
+- [ ] An Ingress or IngressRoute: `/api/magic` goes to the proxy on 8080.
 - [ ] Review the new Datenschutz section 6 (German draft, marked `ENTWURF` in the HTML) before going live.
 
-**For a preview**, run the proxy with `CLAUDE_MOCK=1` and no key, and add the preview host to `ALLOWED_ORIGINS`. Everything works end to end, with keyword answers.
+**For a preview**, run the proxy with `MAGIC_MOCK=1` and no key, and add the preview host to `ALLOWED_ORIGINS`. Everything works end to end, with keyword answers.
 
-CI: `.github/workflows/claude-proxy.yml` runs the unit tests, builds the proxy image and smoke-tests it with the mock. It doesn't push the image; publishing is left to you.
+CI: `.github/workflows/magic-proxy.yml` runs the unit tests, builds the proxy image and smoke-tests it with the mock. It doesn't push the image; publishing is left to you.
 
 ## 8. Tests
 
@@ -238,18 +240,18 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
   - or close the tab, since everything lives in sessionStorage;
   - or open `https://mlrjs.de/?original`, which always shows the untouched page.
 - **Broken or frozen version:** on reload, the watchdog shows the original page. A version that loads but misbehaves can be undone from the bar, which lives outside the frame and can't be touched by generated code.
-- **You (the operator):** set `CLAUDE_ENABLED=0` (or scale the proxy to 0) and the feature is off within seconds. The static page doesn't depend on the proxy. To remove the feature completely, delete the chip in `index.html` and the `claude`/`restyle` commands in `script.js`.
+- **You (the operator):** set `MAGIC_ENABLED=0` (or scale the proxy to 0) and the feature is off within seconds. The static page doesn't depend on the proxy. To remove the feature completely, delete the chip in `index.html` and the `magic`/`wish`/`restyle` commands in `script.js`.
 
 ## 10. Files
 
 | Path | What |
 |---|---|
 | `src/index.html` | + restyle chip, parent CSP meta (`frame-src 'self'`), inline "pending" flag so a saved version doesn't flash the original |
-| `src/script.js` | + `claude`/`restyle` commands, chip handler, terminal hooks, restore on load, link handling inside the sandbox |
-| `src/claude/guard.js` | Hard checks, shared by browser and proxy |
-| `src/claude/sandbox.js` | Assets → srcdoc, CSP, bootstrap, iframe attributes |
-| `src/claude/claude.js` | Version stack, bar, NDJSON client, watchdog, terminal session |
-| `server/claude-proxy.mjs` | HTTP proxy with all safeguards |
+| `src/script.js` | + `magic`/`wish`/`restyle` commands, chip handler, terminal hooks, restore on load, link handling inside the sandbox |
+| `src/magic/guard.js` | Hard checks, shared by browser and proxy |
+| `src/magic/sandbox.js` | Assets → srcdoc, CSP, bootstrap, iframe attributes |
+| `src/magic/magic.js` | Version stack, bar, NDJSON client, watchdog, terminal session |
+| `server/magic-proxy.mjs` | HTTP proxy with all safeguards |
 | `server/lib/llm.mjs` | Author and reviewer prompts, schemas, Anthropic calls |
 | `server/lib/pipeline.mjs` | author → checks → reviewer → one retry |
 | `server/lib/limits.mjs` | Rate limiter, budget, IP hashing |
@@ -257,7 +259,7 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 | `server/dev.mjs` | Local page + proxy on one origin |
 | `server/Dockerfile`, `server/README.md` | Proxy image and operations docs |
 | `test/` | Unit tests, e2e tests, UX mock generator |
-| `src/datenschutz.html` | + section 6 "Restyle mit Claude" and updated section 4 (draft, please review) |
+| `src/datenschutz.html` | + section 6 "Restyle per Wunsch" and updated section 4 (draft, please review) |
 
 ## 11. Known limits and open decisions
 
@@ -265,6 +267,6 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 - **The CV check is textual.** It checks that the original texts are still in the DOM, not that they are visible. That is deliberate (games may hide parts until revealed); the reviewer judges reachability.
 - **The automatic "put the CV back" retry counts against the visitor's rate limit.**
 - **The guard is a deny-list and can be bypassed by obfuscation.** That only means the sandbox, not the guard, stops the code (see the probe test).
-- **Haiku 5.5 is the default** for speed and cost. A bigger model gives more ambitious results (games) at a higher price per wish. Change `CLAUDE_MODEL` and the `PRICE_*` variables.
-- **The chip is always shown,** even when the proxy is off. The first wish then gets a clear "Claude isn't available" answer. The alternative, an extra `GET /api/claude` on every page load to hide the chip, was rejected to keep the default page request-free.
+- **Haiku 5.5 is the default** for speed and cost. A bigger model gives more ambitious results (games) at a higher price per wish. Change `MAGIC_MODEL` and the `PRICE_*` variables.
+- **The chip is always shown,** even when the proxy is off. The first wish then gets a clear "the magic isn't set up" answer. The alternative, an extra `GET /api/magic` on every page load to hide the chip, was rejected to keep the default page request-free.
 - **The Datenschutz text is a draft.** Please verify the parts on third-country transfer and retention at Anthropic.

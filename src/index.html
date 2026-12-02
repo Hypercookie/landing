@@ -4,33 +4,33 @@
     <meta charset="UTF-8" />
     <title>Jannes Müller</title>
     <link rel="stylesheet" href="output.css" />
-    <!-- Generated versions run only in a sandboxed srcdoc frame (src/claude/sandbox.js); this stops
+    <!-- Generated versions run only in a sandboxed srcdoc frame (src/magic/sandbox.js); this stops
          that frame from navigating itself to another site -->
     <meta
       http-equiv="Content-Security-Policy"
       content="frame-src 'self'; object-src 'none'; base-uri 'self'"
     />
-    <!-- A visitor's own restyled version (src/claude/), kept in this tab's sessionStorage: hide the
+    <!-- A visitor's own restyled version (src/magic/), kept in this tab's sessionStorage: hide the
          original until it is shown, at most 4 s -->
     <style>
-      html[data-claude="pending"] body > * {
+      html[data-magic="pending"] body > * {
         visibility: hidden;
       }
-      html[data-claude="on"],
-      html[data-claude="on"] body {
+      html[data-magic="on"],
+      html[data-magic="on"] body {
         overflow: hidden;
       }
     </style>
     <script>
       try {
         if (
-          sessionStorage.getItem("claude.v2") &&
+          sessionStorage.getItem("magic.v2") &&
           !/[?&]original\b/.test(location.search)
         ) {
           const h = document.documentElement;
-          h.dataset.claude = "pending";
+          h.dataset.magic = "pending";
           setTimeout(() => {
-            if (h.dataset.claude === "pending") delete h.dataset.claude;
+            if (h.dataset.magic === "pending") delete h.dataset.magic;
           }, 4000);
         }
       } catch {}
@@ -153,10 +153,10 @@
               id="restyle"
               class="mb-3 inline-flex items-center gap-2 rounded-full border border-ember/60 px-3 py-1 text-left text-xs text-ink transition-colors hover:bg-ember hover:text-ink dark:text-bone dark:hover:text-ink"
             >
-              <span class="text-ember" aria-hidden="true">✻</span>
-              <span class="sm:hidden">Restyle this page with Claude</span>
+              <span class="text-ember" aria-hidden="true">✦</span>
+              <span class="sm:hidden">Restyle this page with a wish</span>
               <span class="hidden sm:inline"
-                >Don't like this page? Restyle it with Claude</span
+                >Don't like this page? Make a wish</span
               >
               <span aria-hidden="true">→</span>
             </button>

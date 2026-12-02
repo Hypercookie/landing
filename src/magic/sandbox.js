@@ -143,7 +143,7 @@ export function expectedTexts(doc) {
 const BOOTSTRAP = (parentOrigin, expected) => `(() => {
   "use strict";
   const P = window.parent, O = ${JSON.stringify(parentOrigin)}, EXPECTED = ${JSON.stringify(expected)};
-  const send = (m) => { try { P.postMessage(Object.assign({ claudeSandbox: 1 }, m), O); } catch {} };
+  const send = (m) => { try { P.postMessage(Object.assign({ magicSandbox: 1 }, m), O); } catch {} };
   for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "RTCDataChannel", "RTCRtpSender", "RTCRtpReceiver", "RTCIceCandidate", "RTCSessionDescription", "WebSocket", "WebTransport", "EventSource", "Worker", "SharedWorker"]) {
     try { Object.defineProperty(window, k, { value: undefined, configurable: false, writable: false }); } catch {}
   }
@@ -195,7 +195,7 @@ export function buildSrcdoc(a, version, parentOrigin = location.origin) {
         `<meta name="referrer" content="no-referrer">` +
         `<script>${safeScript(BOOTSTRAP(parentOrigin, a.expected))}</script>` +
         `<style>${safeStyle(a.css)}</style>` +
-        `<style id="claude-style">${safeStyle(version.css)}</style>` +
+        `<style id="magic-style">${safeStyle(version.css)}</style>` +
         `</head><body class="${a.bodyClass}">${a.body}${version.html}` +
         `<script type="module">${safeScript(a.script)}</script>` +
         (version.js ? `<script type="module">${safeScript(version.js)}</script>` : "") +

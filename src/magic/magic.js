@@ -1,4 +1,4 @@
-// "Restyle with Claude": a visitor describes a change, the proxy (/api/claude) answers with a new
+// "Make a wish": a visitor describes a change, the proxy (/api/magic) answers with a new
 // version of the page (css/html/js), and this file shows it to this visitor only, in a sandboxed
 // iframe (sandbox.js). Loaded on demand, so the default page doesn't pay for it.
 //
@@ -9,10 +9,10 @@
 import { checkVersion, emptyVersion, isEmpty, cleanNote, LIMITS } from "./guard.js";
 import { loadAssets, buildSrcdoc, createFrame } from "./sandbox.js";
 
-const API = "/api/claude";
-const KEY = "claude.v2";
-const BOOT = "claude.boot";
-const NOTICE = "claude.notice";
+const API = "/api/magic";
+const KEY = "magic.v2";
+const BOOT = "magic.boot";
+const NOTICE = "magic.notice";
 const MAX_STACK = 30;
 const TIMEOUT_MS = 100000;
 const ALIVE_MS = 6000;
@@ -126,8 +126,8 @@ const pageParts = () => [...document.body.children].filter((el) => el !== bar &&
 
 function setMode(mode) {
     const html = document.documentElement;
-    if (mode) html.dataset.claude = mode;
-    else delete html.dataset.claude;
+    if (mode) html.dataset.magic = mode;
+    else delete html.dataset.magic;
     const hidden = mode === "on";
     for (const el of pageParts()) {
         el.inert = hidden;
@@ -166,7 +166,7 @@ async function show() {
     // Watchdog: cleared when the frame says it is alive. Still set on the next load = this
     // version hung or crashed the tab, so it is skipped then.
     store.set(BOOT, String(index));
-    aliveTimer = setTimeout(() => status("this version is slow to start or broken. undo goes back a step.", "error"), ALIVE_MS);
+    aliveTimer = setTimeout(() => status("this spell is slow to start or broken. undo goes back a step.", "error"), ALIVE_MS);
     frame.srcdoc = buildSrcdoc(assets, v);
     setMode("on");
 }
@@ -191,7 +191,7 @@ function openLink(url) {
 addEventListener("message", (e) => {
     if (!frame || e.source !== frame.contentWindow) return;
     const d = e.data;
-    if (!d || typeof d !== "object" || d.claudeSandbox !== 1 || typeof d.t !== "string") return;
+    if (!d || typeof d !== "object" || d.magicSandbox !== 1 || typeof d.t !== "string") return;
     if (d.t === "alive") {
         clearTimeout(aliveTimer);
         store.set(BOOT, null);
@@ -209,7 +209,7 @@ function onCheck(missing) {
     if (!missing.length) return;
     const texts = missing.map((i) => assets.expected[i]);
     if (pending && !busy) {
-        status("some parts of the CV went missing. asking claude to put them back…");
+        status("some parts of the CV vanished. conjuring them back…");
         send(pending.prompt, {
             base: pending.base,
             replace: true,
@@ -260,17 +260,17 @@ function renderBar() {
         return;
     }
     if (!bar) {
-        bar = document.createElement("claude-bar");
+        bar = document.createElement("magic-bar");
         bar.setAttribute("role", "region");
         bar.setAttribute("aria-label", "Your restyled version of this page");
         const root = bar.attachShadow({ mode: "open" });
         root.innerHTML =
             `<style>${BAR_CSS}</style><div class="bar"><div class="row">` +
-            `<span class="msg">✻ <span class="long">You're viewing your own version of this page</span><span class="short">your version</span><span class="count"></span></span>` +
-            `<form><input name="p" maxlength="${LIMITS.prompt}" autocomplete="off" placeholder="describe a change…" aria-label="Describe a change for Claude"><button class="send" type="submit">send</button></form>` +
+            `<span class="msg">✦ <span class="long">You're seeing your own magical version of this page</span><span class="short">your version</span><span class="count"></span></span>` +
+            `<form><input name="p" maxlength="${LIMITS.prompt}" autocomplete="off" placeholder="make a wish…" aria-label="Describe a change to this page"><button class="send" type="submit">cast ✦</button></form>` +
             `<span class="tools"><button class="undo" type="button">undo</button><button class="redo" type="button">redo</button>` +
             `<button class="cmp" type="button" aria-pressed="false" title="Hold to see the original page"><span class="long">hold to compare</span><span class="short">compare</span></button>` +
-            `<button class="reset" type="button"><span class="long">reset to original</span><span class="short">reset</span></button></span>` +
+            `<button class="reset" type="button" title="Reset to the original page"><span class="long">break the spell</span><span class="short">reset</span></button></span>` +
             `</div><div class="status" role="status" aria-live="polite"></div></div>`;
         const $ = (s) => root.querySelector(s);
         $("form").addEventListener("submit", (e) => {
@@ -283,7 +283,7 @@ function renderBar() {
         });
         $(".undo").addEventListener("click", () => undo() && status("went back a step."));
         $(".redo").addEventListener("click", () => redo() && status("forward a step again."));
-        $(".reset").addEventListener("click", () => reset() && status("back to the original page. undo brings your version back."));
+        $(".reset").addEventListener("click", () => reset() && status("spell broken: back to the original page. undo brings your version back."));
         const cmp = $(".cmp");
         const peek = (on) => {
             if (!frame) return;
@@ -339,10 +339,10 @@ export function enter(t, oneShot) {
     if (frame) return focusPrompt(oneShot ?? "");
     if (!term.inSession()) {
         term.setSession(true);
-        say("✻ claude restyles this page, just for you, in this tab. anything goes: looks, layouts, animations, games. your CV stays your CV.");
-        say("describe a change, or pick one below. /undo, /redo, /reset, /exit, /help.", "text-steel");
+        say("✦ make a wish and this page transforms, just for you, in this tab. anything goes: looks, layouts, animations, games. the CV stays the CV.");
+        say("describe your wish, or pick one below. /undo, /redo, /reset, /exit, /help.", "text-steel");
         if (!store.get(NOTICE)) {
-            say("note: what you type goes to Anthropic's API through this site's server. don't type personal data.", "text-steel");
+            say("note: what you type is sent to an AI service through this site's server. don't type personal data.", "text-steel");
             store.set(NOTICE, "1");
         }
         term.suggestions(SUGGESTIONS, (s) => term.submit(s));
@@ -353,7 +353,7 @@ export function enter(t, oneShot) {
 function exit() {
     term.setSession(false);
     term.suggestions([]);
-    say("bye. type 'claude' to come back.", "text-steel");
+    say("bye. type 'magic' to come back.", "text-steel");
 }
 
 export function handle(line) {
@@ -374,7 +374,7 @@ export function handle(line) {
                 return exit();
             case "help":
                 return say(
-                    "describe any change, e.g. 'make it look like a 90s newspaper' or 'turn my CV into a snake game'.\n" +
+                    "wish for anything, e.g. 'make it look like a 90s newspaper' or 'turn the CV into a snake game'.\n" +
                         "  /undo /redo    step through your versions\n" +
                         "  /reset         back to the original page (undoable)\n" +
                         "  /exit          back to the normal terminal\n" +
@@ -391,10 +391,10 @@ export function handle(line) {
 // Talking to the proxy: NDJSON stream of stage lines, then "done" or "error".
 
 const STAGES = {
-    writing: (l) => `writing${l.chars ? ` · ${(l.chars / 1000).toFixed(1)}k chars` : ""}${l.attempt > 1 ? " (second try)" : ""}`,
-    checking: () => "checking the code",
-    reviewing: () => "reviewing the result",
-    retrying: () => "found a problem, trying again",
+    writing: (l) => `brewing${l.chars ? ` · ${(l.chars / 1000).toFixed(1)}k chars` : ""}${l.attempt > 1 ? " (second try)" : ""}`,
+    checking: () => "checking the spell",
+    reviewing: () => "polishing",
+    retrying: () => "the spell fizzled, trying again",
 };
 
 async function send(prompt, { base = current(), feedback, replace = false } = {}) {
@@ -403,9 +403,9 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
     busy = true;
     renderBar();
     term?.suggestions([]);
-    const frames = ["✻", "✼", "✽", "✾"];
+    const frames = ["✦", "✧", "✶", "✧"];
     const started = Date.now();
-    let stage = "thinking";
+    let stage = "brewing";
     let f = 0;
     const line = !frame ? term?.print("", "text-steel") : null;
     const tick = () => {
@@ -438,7 +438,7 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
             try {
                 data = await res.json();
             } catch {}
-            failure = typeof data?.message === "string" ? data.message.slice(0, 200) : res.status === 404 ? "claude isn't set up on this server yet." : `claude failed (${res.status}).`;
+            failure = typeof data?.message === "string" ? data.message.slice(0, 200) : res.status === 404 ? "the magic isn't set up on this server yet." : `the spell failed (${res.status}).`;
         } else {
             const reader = res.body.getReader();
             const dec = new TextDecoder();
@@ -458,14 +458,14 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
                     }
                     if (l?.type === "stage" && STAGES[l.stage]) stage = STAGES[l.stage](l);
                     else if (l?.type === "done") result = l;
-                    else if (l?.type === "error") failure = typeof l.message === "string" ? l.message.slice(0, 200) : "claude failed.";
+                    else if (l?.type === "error") failure = typeof l.message === "string" ? l.message.slice(0, 200) : "the spell failed.";
                 }
                 if (done) break;
             }
             if (!result && !failure) failure = "the answer got cut off. try again.";
         }
     } catch (e) {
-        failure = e.name === "AbortError" ? "claude took too long. try again." : "can't reach claude. are you offline?";
+        failure = e.name === "AbortError" ? "the spell took too long. try again." : "can't reach the magic. are you offline?";
     } finally {
         clearInterval(timer);
         clearTimeout(abort);
@@ -475,18 +475,18 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
     }
     if (failure) return status(failure, "error");
     const next = result.version;
-    if (checkVersion(next).length) return status("claude sent something this page can't run. nothing changed.", "error");
+    if (checkVersion(next).length) return status("that spell came back broken. nothing changed.", "error");
     const note = cleanNote(result.note);
-    if (term && !frame) say(`claude: ${note || "done."}`);
+    if (term && !frame) say(`✦ ${note || "done."}`);
     const same = next.css === base.css && next.html === base.html && next.js === base.js;
     if (same && !replace) return status(note || "nothing changed.");
     nudge = feedback ? null : { prompt, base };
     await commit(next, { replace });
-    status(note ? `claude: ${note}` : "here's your version.");
+    status(note ? `✦ ${note}` : "✦ here's your version.");
 }
 
 // ---------------------------------------------------------------------------------------------
-// On page load with a saved version (index.html sets data-claude="pending").
+// On page load with a saved version (index.html sets data-magic="pending").
 
 export function restore(t) {
     term = t ?? term;
@@ -503,7 +503,7 @@ export function restore(t) {
         index = 0;
         save();
         show();
-        status("your last version froze or broke the page, so this is the original again. redo brings it back.", "error");
+        status("your last spell froze or broke the page, so this is the original again. redo brings it back.", "error");
         return;
     }
     show();

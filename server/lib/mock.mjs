@@ -2,7 +2,7 @@
 // Keyword matching only; it answers in exactly the same JSON shape as the real author/reviewer.
 
 const LOOKS = [
-    [/\bdark\b/, "body{background:#0b0d12!important;color:#ede8df!important}"],
+    [/\bdark\b/, ":root{--color-bone:#0b0d12;--color-ink:#ede8df;--color-slate:#ede8df}"],
     [/\bpink\b/, ":root{--color-ember:#e83e8c}"],
     [/\bgreen|matrix|hacker\b/, ":root{--color-ember:#22c55e}body{font-family:var(--font-mono)!important}"],
     [/\bserif\b/, "body{font-family:Georgia,'Times New Roman',serif!important}"],
@@ -37,7 +37,7 @@ export function mockAuthor({ prompt, version, feedback }) {
     }
     if (css === version.css && html === version.html && js === version.js)
         return { note: "Not sure what to change. Try colours, fonts, layout, effects or a game.", css, html, js };
-    return { note: "Done, have a look.", css, html, js };
+    return { note: "Done. Have a look at your new page.", css, html, js };
 }
 
 export function createMockLlm({ delayMs = 300 } = {}) {

@@ -1,6 +1,6 @@
 // wish -> author -> hard checks -> reviewer -> result, with at most one retry.
 
-import { VERSION, checkVersion, cleanNote } from "../../src/claude/guard.js";
+import { VERSION, checkVersion, cleanNote } from "../../src/magic/guard.js";
 import { LlmError } from "./llm.mjs";
 import vm from "node:vm";
 
@@ -61,7 +61,7 @@ export async function runPipeline({ llm, prompt, version, feedback = null, revie
         }
         return { version: next, note, attempts: attempt };
     }
-    throw new PipelineError("rejected", "couldn't make a version that passes the checks. try rephrasing it.", last);
+    throw new PipelineError("rejected", "couldn't make that spell work safely. try wording it differently.", last);
 }
 
 const str = (x) => (typeof x === "string" ? x : "");
@@ -74,7 +74,7 @@ async function guarded(fn, onUsage) {
     } catch (e) {
         if (e.usage) onUsage(e.usage);
         if (e instanceof LlmError) {
-            if (e.code === "refused") throw new PipelineError("refused", "claude declined that one.");
+            if (e.code === "refused") throw new PipelineError("refused", "that wish can't be granted. try a different one.");
             if (e.code === "too_long" || e.code === "bad_output") return { data: undefined };
             throw new PipelineError(e.code, e.message);
         }

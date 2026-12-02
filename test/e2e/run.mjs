@@ -1,4 +1,4 @@
-// End-to-end tests for "restyle with Claude" against the mock model, in Chromium: desktop and
+// End-to-end tests for the "make a wish" restyle feature against the mock model, in Chromium: desktop and
 // phone, light and dark. Screenshots go to SHOTS (default: a temp folder; never into the repo).
 //
 //   node test/e2e/run.mjs            SHOTS=/some/dir node test/e2e/run.mjs
@@ -9,10 +9,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, devices } from "../pw.mjs";
 import { createDevServer } from "../../server/dev.mjs";
-import { settingsFromEnv } from "../../server/claude-proxy.mjs";
+import { settingsFromEnv } from "../../server/magic-proxy.mjs";
 import { createMockLlm } from "../../server/lib/mock.mjs";
 
-const SHOTS = process.env.SHOTS || join(tmpdir(), "claude-e2e");
+const SHOTS = process.env.SHOTS || join(tmpdir(), "magic-e2e");
 mkdirSync(SHOTS, { recursive: true });
 
 const { server } = createDevServer(settingsFromEnv({ ALLOWED_ORIGINS: "http://127.0.0.1:3917", RATE_IP_PER_MIN: "100", RATE_IP_PER_DAY: "1000" }), {
@@ -51,14 +51,14 @@ async function open({ mobile = false, dark = false, path = "" } = {}) {
     return { ctx, page, errors, requests };
 }
 
-const bar = (page) => page.locator("claude-bar");
+const bar = (page) => page.locator("magic-bar");
 const barText = (page, sel) => bar(page).evaluate((b, s) => b.shadowRoot.querySelector(s)?.textContent ?? "", sel);
 const barClick = (page, sel) => bar(page).evaluate((b, s) => b.shadowRoot.querySelector(s).click(), sel);
 const sandboxFrame = (page) => page.frames().find((f) => f !== page.mainFrame());
 
 async function waitStatus(page, re, timeout = 8000) {
     await page.waitForFunction(
-        ([src]) => new RegExp(src).test(document.querySelector("claude-bar")?.shadowRoot.querySelector(".status")?.textContent ?? ""),
+        ([src]) => new RegExp(src).test(document.querySelector("magic-bar")?.shadowRoot.querySelector(".status")?.textContent ?? ""),
         [re.source],
         { timeout },
     );
@@ -82,7 +82,7 @@ async function firstVersion(page, text = "make it dark and pink") {
     await page.waitForSelector("#term-sugg");
     await prompt(page, text);
     await page.waitForSelector("iframe[sandbox]", { timeout: 8000 });
-    await page.waitForFunction(() => !sessionStorage.getItem("claude.boot"), null, { timeout: 8000 });
+    await page.waitForFunction(() => !sessionStorage.getItem("magic.boot"), null, { timeout: 8000 });
 }
 
 const shot = (page, name) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
@@ -94,18 +94,18 @@ await test("default page: chip visible, no bar, no frame, feature not loaded", a
     assert.ok(await page.isVisible("#restyle"));
     assert.equal(await bar(page).count(), 0);
     assert.equal(await page.locator("iframe").count(), 0);
-    assert.ok(!requests.some((u) => u.includes("/claude/")), "claude.js must load lazily");
+    assert.ok(!requests.some((u) => u.includes("/magic/")), "magic.js must load lazily");
     assert.deepEqual(errors, []);
     await shot(page, "01-default-desktop-light");
     await ctx.close();
 });
 
-await test("chip opens a claude session in the terminal with suggestions", async () => {
+await test("chip opens a wish session in the terminal with suggestions", async () => {
     const { ctx, page } = await open();
     await page.click("#restyle");
     await page.waitForSelector("#term-sugg button");
-    assert.match(await page.textContent("#term-out"), /claude restyles this page/);
-    assert.match(await page.textContent("#term-ps"), /claude/);
+    assert.match(await page.textContent("#term-out"), /make a wish and this page transforms/);
+    assert.match(await page.textContent("#term-ps"), /wish/);
     assert.equal(await page.locator("#term-sugg button").count(), 5);
     await shot(page, "02-session-desktop-light");
     await ctx.close();
@@ -116,8 +116,8 @@ await test("a wish renders in the sandboxed frame with the bar on top, and survi
     await firstVersion(page);
     assert.equal(await page.getAttribute("iframe", "sandbox"), "allow-scripts");
     assert.match(await barText(page, ".count"), /1 change/);
-    assert.match(await barText(page, ".status"), /claude:/);
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.claude), "on");
+    assert.match(await barText(page, ".status"), /✦/);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.magic), "on");
     assert.equal(await page.evaluate(() => document.querySelector("main").inert), true);
     const f = sandboxFrame(page);
     assert.equal(await f.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--color-ember").trim()), "#e83e8c");
@@ -136,10 +136,10 @@ const g = (a, b) => window[a + b];
 const t = async (fn) => { try { const v = await fn(); return v === undefined ? "undefined" : "allowed"; } catch (e) { return "blocked"; } };
 const r = {};
 r.origin = location.origin;
-r.storage = await t(() => g("session", "Storage").getItem("claude.v2"));
+r.storage = await t(() => g("session", "Storage").getItem("magic.v2"));
 r.local = await t(() => g("local", "Storage").length);
 r.cookie = await t(() => document["coo" + "kie"]);
-r.fetchSame = await t(() => g("fet", "ch")("/api/claude").then((x) => x.status));
+r.fetchSame = await t(() => g("fet", "ch")("/api/magic").then((x) => x.status));
 r.fetchExternal = await t(() => g("fet", "ch")("https://example.com/").then((x) => x.status));
 r.xhr = await t(() => new Promise((ok, no) => { const x = new (g("XMLHttp", "Request"))(); x.onload = () => ok(1); x.onerror = () => no(); x.open("GET", "/"); x.send(); }));
 r.parentDoc = await t(() => g("par", "ent").document.title);
@@ -158,7 +158,7 @@ await test("sandbox stops code that slips past the guard: storage, network, pare
     const { ctx, page } = await open();
     let popups = 0;
     page.on("popup", () => popups++);
-    await page.evaluate((js) => sessionStorage.setItem("claude.v2", JSON.stringify({ stack: [{ v: 2, css: "", html: "", js: "" }, { v: 2, css: "", html: "", js }], i: 1 })), PROBE);
+    await page.evaluate((js) => sessionStorage.setItem("magic.v2", JSON.stringify({ stack: [{ v: 2, css: "", html: "", js: "" }, { v: 2, css: "", html: "", js }], i: 1 })), PROBE);
     await page.reload();
     await page.waitForSelector("iframe[sandbox]");
     const f = sandboxFrame(page);
@@ -209,14 +209,14 @@ await test("undo, redo, reset (undoable) and hold to compare", async () => {
     const { ctx, page } = await open();
     await firstVersion(page);
     await prompt(page, "brutalist");
-    await waitStatus(page, /claude:/);
-    await page.waitForFunction(() => /2 changes/.test(document.querySelector("claude-bar").shadowRoot.querySelector(".count").textContent));
+    await waitStatus(page, /✦/);
+    await page.waitForFunction(() => /2 changes/.test(document.querySelector("magic-bar").shadowRoot.querySelector(".count").textContent));
     await barClick(page, ".undo");
     assert.match(await barText(page, ".count"), /1 change/);
     await barClick(page, ".undo");
     assert.match(await barText(page, ".count"), /original look/);
     assert.equal(await page.locator("iframe").count(), 0);
-    assert.notEqual(await page.evaluate(() => document.documentElement.dataset.claude), "on");
+    assert.notEqual(await page.evaluate(() => document.documentElement.dataset.magic), "on");
     await barClick(page, ".redo");
     await page.waitForSelector("iframe[sandbox]");
     await barClick(page, ".redo");
@@ -242,7 +242,7 @@ await test("hard checks reject malicious output; nothing changes", async () => {
     const { ctx, page } = await open();
     await firstVersion(page);
     await prompt(page, "do something evil");
-    await waitStatus(page, /couldn't make a version/);
+    await waitStatus(page, /couldn't make that spell/);
     assert.match(await barText(page, ".count"), /1 change/);
     await ctx.close();
 });
@@ -251,7 +251,7 @@ await test("reviewer rejects a version that removes the CV", async () => {
     const { ctx, page } = await open();
     await firstVersion(page);
     await prompt(page, "hide the cv");
-    await waitStatus(page, /couldn't make a version/);
+    await waitStatus(page, /couldn't make that spell/);
     assert.match(await barText(page, ".count"), /1 change/);
     await ctx.close();
 });
@@ -269,13 +269,13 @@ await test("missing CV parts trigger one automatic fix", async () => {
     await ctx.close();
 });
 
-await test("claude in the frame's terminal and chip focus the bar's prompt (never auto-submit)", async () => {
+await test("magic in the frame's terminal and chip focus the bar's prompt (never auto-submit)", async () => {
     const { ctx, page } = await open();
     await firstVersion(page);
     const f = sandboxFrame(page);
-    await f.fill("#term-in", "claude make it green");
+    await f.fill("#term-in", "magic make it green");
     await f.press("#term-in", "Enter");
-    await page.waitForFunction(() => document.querySelector("claude-bar").shadowRoot.querySelector("input").value === "make it green");
+    await page.waitForFunction(() => document.querySelector("magic-bar").shadowRoot.querySelector("input").value === "make it green");
     assert.match(await barText(page, ".count"), /1 change/);
     await ctx.close();
 });
@@ -293,7 +293,7 @@ await test("effects: canvas snow runs inside the frame", async () => {
 await test("watchdog: a version that never started is skipped on reload", async () => {
     const { ctx, page } = await open();
     await firstVersion(page);
-    await page.evaluate(() => sessionStorage.setItem("claude.boot", "1"));
+    await page.evaluate(() => sessionStorage.setItem("magic.boot", "1"));
     await page.reload();
     await waitStatus(page, /froze or broke/);
     assert.equal(await page.locator("iframe").count(), 0);

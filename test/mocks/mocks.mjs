@@ -43,38 +43,38 @@ const MOCKS = {
     "A1-hero-chip": {
         modified: false,
         html: () => {
-            document.querySelector("#term").insertAdjacentHTML("afterbegin", `<button class="mk mk-chip">✻ Don't like this page? <b>Restyle it with Claude →</b></button>`);
+            document.querySelector("#term").insertAdjacentHTML("afterbegin", `<button class="mk mk-chip">✦ Don't like this page? <b>Make a wish →</b></button>`);
         },
     },
-    "A2-hero-claude-mode": {
+    "A2-hero-wish-mode": {
         modified: false,
         html: (chips) => {
             const out = document.querySelector("#term-out");
-            out.innerHTML = `<div class="text-steel">~ $ claude</div><div>✻ claude restyles this page, just for you. only the look changes. type a wish, /undo, /reset or /exit.</div>`;
-            document.querySelector("#term-ps").innerHTML = `<span class="text-ember">✻</span> &gt;`;
+            out.innerHTML = `<div class="text-steel">~ $ magic</div><div>✦ make a wish and this page transforms, just for you. only the look changes. type a wish, /undo, /reset or /exit.</div>`;
+            document.querySelector("#term-ps").innerHTML = `<span class="text-ember">✦</span> &gt;`;
             document.querySelector("#term-in").placeholder = "describe a look, e.g. 'brutalist and pink'";
             document.querySelector("#term label").insertAdjacentHTML("afterend", chips);
         },
     },
     "B1-floating-button": {
         modified: false,
-        html: () => document.body.insertAdjacentHTML("beforeend", `<div class="mk mk-fab">✻ Don't like this page? Restyle it</div>`),
+        html: () => document.body.insertAdjacentHTML("beforeend", `<div class="mk mk-fab">✦ Don't like this page? Restyle it</div>`),
     },
     "B2-floating-panel": {
         modified: false,
         html: (chips) =>
             document.body.insertAdjacentHTML(
                 "beforeend",
-                `<div class="mk mk-panel"><div class="hd"><span>✻ claude · restyle this page</span><i>×</i></div><div class="out">tell me how this page should look.\nonly the look changes, the content stays.</div><div class="in"><b>&gt;</b> brutalist, pink, centred…</div>${chips}<div class="fine">your version lives in this tab only · prompts go to Anthropic via mlrjs.de</div></div>`,
+                `<div class="mk mk-panel"><div class="hd"><span>✦ make a wish</span><i>×</i></div><div class="out">tell me how this page should look.\nonly the look changes, the content stays.</div><div class="in"><b>&gt;</b> brutalist, pink, centred…</div>${chips}<div class="fine">your version lives in this tab only · prompts go to Anthropic via mlrjs.de</div></div>`,
             ),
     },
     "C1-header-and-strip": {
         modified: false,
         html: () => {
-            document.body.insertAdjacentHTML("afterbegin", `<div class="mk mk-strip">✻ New: don't like how this page looks? <b>Ask Claude to restyle it</b>, just for you. <u>try it</u></div>`);
+            document.body.insertAdjacentHTML("afterbegin", `<div class="mk mk-strip">✦ New: don't like how this page looks? <b>Make a wish to restyle it</b>, just for you. <u>try it</u></div>`);
             document
                 .querySelector("[data-c=nav]")
-                .insertAdjacentHTML("afterbegin", `<a class="rounded-full border border-ember px-3 py-1.5 text-ember">✻ restyle</a>`);
+                .insertAdjacentHTML("afterbegin", `<a class="rounded-full border border-ember px-3 py-1.5 text-ember">✦ restyle</a>`);
         },
     },
     "M1-sticky-bar": {
@@ -82,7 +82,7 @@ const MOCKS = {
         html: () =>
             document.body.insertAdjacentHTML(
                 "afterbegin",
-                `<div class="mk mk-bar"><span>✻ You're viewing your own version of this page · 7 changes</span><a>undo</a><a>hold to compare</a><span class="btn">reset to original</span></div>`,
+                `<div class="mk mk-bar"><span>✦ You're viewing your own version of this page · 7 changes</span><a>undo</a><a>hold to compare</a><span class="btn">reset to original</span></div>`,
             ),
     },
     "M2-floating-pill": {

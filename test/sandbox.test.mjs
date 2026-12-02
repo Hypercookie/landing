@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSrcdoc, CSP } from "../src/claude/sandbox.js";
+import { buildSrcdoc, CSP } from "../src/magic/sandbox.js";
 
 const assets = { body: "<main><h1>Hey</h1></main>", bodyClass: "bg-bone", htmlClass: "scroll-smooth", css: "body{}", script: "console.log(1)", expected: ["Hey"], links: new Set() };
 

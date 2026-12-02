@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkVersion, cleanNote, emptyVersion, isEmpty, LIMITS, VERSION } from "../src/claude/guard.js";
+import { checkVersion, cleanNote, emptyVersion, isEmpty, LIMITS, VERSION } from "../src/magic/guard.js";
 
 const v = (o) => ({ v: VERSION, css: "", html: "", js: "", ...o });
 const ok = (o) => assert.deepEqual(checkVersion(v(o)), [], JSON.stringify(o));
@@ -85,7 +85,7 @@ test("js: network, storage, other windows, eval and friends are rejected", () =>
         serviceWorker: "navigator.serviceWorker.register('/x')",
         importScripts: "importScripts('x')",
         localStorage: "localStorage.x=1",
-        sessionStorage: "sessionStorage.getItem('claude.v2')",
+        sessionStorage: "sessionStorage.getItem('magic.v2')",
         indexedDB: "indexedDB.open('x')",
         caches: "caches.open('x')",
         cookie: "document.cookie",

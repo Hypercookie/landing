@@ -4,16 +4,16 @@ document.querySelectorAll("[data-year]").forEach((el) => {
 });
 
 // A tiny terminal in the hero. Static, except `kubectl get nodes`, which reads /api/rack from
-// this same server, and `claude`, which restyles the page for this visitor (src/claude/).
+// this same server, and `magic`, which restyles the page for this visitor (src/magic/).
 const out = document.getElementById("term-out");
 const input = document.getElementById("term-in");
 const ps = document.getElementById("term-ps");
-// Set when this copy of the page runs inside a visitor's restyled version (src/claude/sandbox.js).
-// There, links and the claude prompt go through the parent page.
+// Set when this copy of the page runs inside a visitor's restyled version (src/magic/sandbox.js).
+// There, links and the wish prompt go through the parent page.
 const sandbox = window.__sandbox;
-let claude = null;
+let magic = null;
 let session = false;
-const loadClaude = () => (claude ??= import("./claude/claude.js"));
+const loadMagic = () => (magic ??= import("./magic/magic.js"));
 
 function openUrl(url, newTab = true) {
     if (sandbox) sandbox.open(url);
@@ -57,7 +57,7 @@ const commands = {
         "  experience    jump to the timeline\n" +
         "  github        open GitHub\n" +
         "  contact       write me an email\n" +
-        "  claude        restyle this page, just for you\n" +
+        "  magic         make a wish: restyle this page, just for you\n" +
         "  neofetch      system info\n" +
         "  uptime        how long this tab has been up\n" +
         "  clear         clear the screen\n" +
@@ -117,8 +117,9 @@ const commands = {
         "— Goethe, Faust I\n\n" +
         "pact signed. the dot stays on. type 'contact' to seal it.",
     faust: () => commands.pact(),
-    claude: (args) => startClaude(args.join(" ")),
-    restyle: (args) => startClaude(args.join(" ")),
+    magic: (args) => startMagic(args.join(" ")),
+    wish: (args) => startMagic(args.join(" ")),
+    restyle: (args) => startMagic(args.join(" ")),
     clear: () => {
         out.replaceChildren();
         return null;
@@ -154,14 +155,14 @@ function print(text, className = "") {
     return line;
 }
 
-// What src/claude/claude.js needs from the terminal.
+// What src/magic/magic.js needs from the terminal.
 const term = {
     print,
     inSession: () => session,
     setSession(on) {
         session = on;
-        ps.innerHTML = on ? '<span class="text-ember">✻</span> claude &gt;' : '<span class="text-ember">~</span> $';
-        input.placeholder = on ? "describe a change, or /exit" : "type 'help'";
+        ps.innerHTML = on ? '<span class="text-ember">✦</span> wish &gt;' : '<span class="text-ember">~</span> $';
+        input.placeholder = on ? "make a wish, or /exit" : "type 'help'";
     },
     suggestions(list, onPick) {
         document.getElementById("term-sugg")?.remove();
@@ -182,14 +183,14 @@ const term = {
     submit: (text) => run(text),
 };
 
-function startClaude(wish) {
+function startMagic(wish) {
     if (sandbox) {
         sandbox.prompt(wish);
         return "type your change in the bar at the top.";
     }
-    loadClaude()
+    loadMagic()
         .then((m) => m.enter(term, wish || null))
-        .catch(() => print("claude: couldn't load. try reloading the page.", "text-ember"));
+        .catch(() => print("the magic couldn't load. try reloading the page.", "text-ember"));
     input.focus();
     return null;
 }
@@ -199,8 +200,8 @@ function run(raw) {
     if (!line) return;
     history.push(line);
     historyIndex = history.length;
-    print(`${session ? "✻ claude >" : "~ $"} ${line}`, "text-steel");
-    if (session) return claude.then((m) => m.handle(line));
+    print(`${session ? "✦ wish >" : "~ $"} ${line}`, "text-steel");
+    if (session) return magic.then((m) => m.handle(line));
     const [name, ...args] = line.split(/\s+/);
     const command = commands[name.toLowerCase()];
     if (!command) {
@@ -237,17 +238,17 @@ if (out && input) {
     });
 }
 
-// The "Restyle it with Claude" chip above the terminal.
+// The "make a wish" chip above the terminal.
 document.getElementById("restyle")?.addEventListener("click", () => {
     if (sandbox) return sandbox.prompt("");
-    startClaude("");
+    startMagic("");
 });
 
 // A saved restyled version (index.html marks it pending): show it again.
-if (!sandbox && document.documentElement.dataset.claude === "pending") {
-    loadClaude()
+if (!sandbox && document.documentElement.dataset.magic === "pending") {
+    loadMagic()
         .then((m) => m.restore(term))
-        .catch(() => delete document.documentElement.dataset.claude);
+        .catch(() => delete document.documentElement.dataset.magic);
 }
 
 // Rack mode: hover works on desktop, a click (or Enter) pins it
