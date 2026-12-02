@@ -124,7 +124,7 @@ export async function loadAssets(base = document.baseURI) {
 }
 
 // Texts that make up the CV. The frame reports which ones are missing from its DOM after the
-// generated code ran (hidden is fine, gone is not), and the parent asks Claude once to put them
+// generated code ran (hidden is fine, gone is not), and the parent asks the model once to put them
 // back. This is a soft check: the hard rules are the sandbox and guard.js.
 export function expectedTexts(doc) {
     const pick = (sel) => [...doc.querySelectorAll(sel)].map((e) => norm(e.textContent)).filter(Boolean);
