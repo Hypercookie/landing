@@ -1,1 +1,270 @@
 [![.github/workflows/docker-publish.yml](https://github.com/Hypercookie/landing/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Hypercookie/landing/actions/workflows/docker-publish.yml)
+
+# mlrjs.de, plus "Restyle it with Claude"
+
+This is Jannes Müller's personal CV page: one static HTML page with Tailwind, served by a tiny static web server on k3s. See `CLAUDE.md` for the page itself.
+
+This branch (`redesign-with-claude`) adds a feature that lets a visitor restyle the page with Claude. The visitor describes any change, for example "turn it into a 90s newspaper", "make it snow" or "a snake game that reveals my CV". Claude writes new CSS, HTML and JavaScript. The visitor then sees **their own version** of the page.
+
+- **Private to the visitor.** The version lives only in that visitor's browser tab. Nothing changes on the server, and nobody else sees it.
+- **One click back.** Undo, redo, hold to compare and reset to original are always on screen.
+
+Contents:
+
+1. [What the visitor sees](#1-what-the-visitor-sees)
+2. [How it works](#2-how-it-works)
+3. [Security: two layers](#3-security-two-layers)
+4. [Cost and abuse controls](#4-cost-and-abuse-controls)
+5. [Running it locally](#5-running-it-locally)
+6. [Configuration](#6-configuration)
+7. [Deploying](#7-deploying)
+8. [Tests](#8-tests)
+9. [Resetting, escape hatches and the kill switch](#9-resetting-escape-hatches-and-the-kill-switch)
+10. [Files](#10-files)
+11. [Known limits and open decisions](#11-known-limits-and-open-decisions)
+
+---
+
+## 1. What the visitor sees
+
+1. **Entry point.** A chip above the hero terminal says "✻ Don't like this page? Restyle it with Claude →" ("Restyle this page with Claude" on phones). Typing `claude` (or `restyle`) in the terminal does the same.
+2. **Claude session in the terminal.** The prompt changes to `✻ claude >` and five suggestion chips appear. A one-time note says the text goes to Anthropic's API through this site's server. `/undo`, `/redo`, `/reset`, `/help` and `/exit` work here too.
+3. **Progress.** While Claude works, the terminal (or the bar) shows live progress: writing, then checking the code, then reviewing the result, plus a retry if one was needed.
+4. **The visitor's version.** The page switches to the new version. A sticky **Ember bar** sits at the top: "✻ You're viewing your own version of this page · N changes". It holds:
+   - an input for the next change;
+   - **undo** and **redo**;
+   - **hold to compare**, which shows the original while held;
+   - **reset to original**, which can itself be undone.
+5. **Reloads keep it.** The version survives reloads in the same tab. Closing the tab forgets it.
+
+On phones, the bar uses two rows with short labels.
+
+The default page stays as it was. The feature's JavaScript (`src/claude/*.js`, about 35 KB) is loaded only on first use. The default page gains only the chip and a few hundred bytes of inline head script, so the 512KB Club budget holds.
+
+## 2. How it works
+
+```
+visitor's wish ──▶ /api/claude (proxy, holds the API key)
+                    │ 1. checks: kill switch, origin, size, rate limits, concurrency, daily budget
+                    │ 2. author call  (Claude Haiku 5.5, structured JSON {note, css, html, js}, no tools)
+                    │ 3. hard checks  (src/claude/guard.js + parse-only JS syntax check)
+                    │ 4. reviewer call (same model: still the full CV? nothing harmful?)
+                    │ 5. at most one retry with the problems as feedback
+                    ▼
+       NDJSON stream: stage lines … then {"type":"done", version, note} or {"type":"error"}
+                    │
+browser ────────────┘ checks the version again (guard.js), stores it in sessionStorage,
+                      renders it inside a sandboxed iframe (src/claude/sandbox.js)
+```
+
+**A version** is `{ v: 2, css, html, js }`:
+
+- `css` is the complete stylesheet, loaded after the site's Tailwind CSS;
+- `html` is extra markup appended to `<body>`;
+- `js` is a module script that runs after the page loads.
+
+Each answer replaces the previous version completely. The model gets the current version as context, so changes build on each other.
+
+**Rendering.** Each version is rendered as a fresh `srcdoc` iframe from these parts:
+
+- the pristine `index.html` (scripts stripped);
+- `output.css`, with fonts inlined as `data:` URIs;
+- `script.js`, so the terminal, rack and filters still work;
+- the generated code.
+
+Inside the frame:
+
+- the page has an opaque origin and no network;
+- link clicks go to the parent page as messages, and the parent opens only links that are on the original page (or Jannes's `mailto:`);
+- typing `claude` in the frame's terminal, or clicking its chip, puts the cursor in the bar's input. It never submits anything by itself.
+
+**The soft check.** After the generated code runs, the frame reports which CV texts are no longer anywhere in its DOM. Hidden is fine; deleted is not. On a fresh answer, the browser then asks Claude once, automatically, to put them back.
+
+## 3. Security: two layers
+
+Two layers, as requested.
+
+### Hard layer: enforced by code, never by the prompt
+
+This layer protects the site, the API key and the visitor.
+
+| Threat | What stops it |
+|---|---|
+| Model or visitor reads the API key | The key lives only in the proxy's environment. It is never in a prompt, a response, a log or the page. The model calls are plain Messages API calls: no tools, no code execution, no files, no environment. Nothing runs on the server, so there is nothing to escape. |
+| Generated code writes files or runs on the server | It never runs on the server. The proxy only parses the JS for syntax (`vm.Script`, compile only) and streams the text to the browser. |
+| Generated code reads cookies or storage, or acts as mlrjs.de | The iframe has `sandbox="allow-scripts"` only, which gives it an **opaque origin**: no cookies, no storage, no access to the parent page. |
+| Exfiltration over the network | The frame's CSP is `default-src 'none'`, with `connect-src`, `frame-src`, `worker-src` and `object-src` set to `'none'` and `img-src` and `font-src` limited to `data:` URIs. The bootstrap removes the WebRTC, WebSocket, WebTransport, EventSource and Worker constructors. The parent page's CSP has `frame-src 'self'`, so the frame can't navigate itself to another site. |
+| `eval` and string-to-code | The CSP has no `'unsafe-eval'`. `guard.js` also rejects `eval`, `new Function` and string timers early. |
+| Popups, top navigation, phishing forms | The sandbox has no `allow-popups`, `allow-top-navigation` or `allow-forms`, and the CSP has `form-action 'none'`. `guard.js` rejects `<form>`, `<iframe>`, `<script>`, `<meta>`, password inputs and external URLs. |
+| Camera, microphone, location, payment and similar | The `allow=` attribute sets every powerful feature to `'none'`. |
+| Generated code hides or fakes the "modified" bar, or presses its buttons | The bar lives in the parent page (shadow DOM, fixed brand colours), outside the frame. Frame messages are untrusted: the parent checks `event.source` and the message shape and only does safe things (open an allow-listed link, focus the input). |
+| A version freezes the tab | Watchdog: before rendering, `claude.boot` is set in sessionStorage, and the frame clears it when it has loaded. If it is still set on the next page load, the original page is shown instead (redo brings the version back). `?original` always shows the untouched page. |
+| One visitor affects others | Versions exist only in that visitor's tab (sessionStorage). The server stores nothing. |
+
+`guard.js` is a deny-list. It gives Claude quick feedback and catches the obvious cases, but **the sandbox is the boundary**. The e2e tests include a probe version that hides every API name from the guard's regexes, for example `window["fet"+"ch"]`. The tests check that the sandbox blocks storage, cookies, fetch, XHR, parent access, `eval`, `Function`, WebRTC, WebSocket, Worker, external images and popups.
+
+### Soft layer: "it is still Jannes's CV", enforced by the prompts
+
+The author prompt (`server/lib/llm.mjs`) gives full creative freedom: looks, layouts, animations, 3D, canvas art, games. It adds one rule: every part of the CV must stay in the page and stay reachable, with its wording unchanged and nothing invented. Creative reveals are explicitly fine: a snake game that uncovers one entry per cherry, a fake desktop with windows, a marquee.
+
+Three things back this up:
+
+- the reviewer call;
+- the browser's "missing CV texts" check, with one automatic fix;
+- the visitor can always reset.
+
+If a visitor asks to change what the CV says, Claude keeps the content, says so in its note and still applies the design part of the wish.
+
+## 4. Cost and abuse controls
+
+All of these are enforced in the proxy, in this order:
+
+| Control | Default |
+|---|---|
+| Kill switch | `CLAUDE_ENABLED=0` |
+| Origin allow-list (plus `Sec-Fetch-Site`) | `https://mlrjs.de` |
+| Body size / prompt length | 64 KB / 280 characters |
+| Per-IP rate limit (salted, daily-rotating hash, never the raw IP) | 4 per minute, 30 per day |
+| Global rate limit | 30 per minute, 600 per day |
+| Concurrent requests | 4 |
+| Daily spend cap (reserves the worst case before the call, counts real token usage after) | $1 per UTC day |
+| Output size | 8,000 output tokens; css 12,000, html 8,000, js 12,000 characters |
+| Model calls per wish | 2 (author + reviewer), at most 4 with the one retry |
+
+**Expected cost** with Claude Haiku 5.5 ($0.10 per million input tokens, $0.50 per million output tokens):
+
+- a typical wish costs about $0.002 to $0.004;
+- the worst case is about $0.012;
+- the defaults cap one IP at about $0.36 a day and everyone together at $1 a day.
+
+On top of this, set a monthly spend limit on a dedicated Anthropic workspace. That cap holds even if the proxy has a bug.
+
+Prompts are never logged. The proxy logs only outcome, attempt count, size, duration and money spent.
+
+## 5. Running it locally
+
+Requirements: Node 22. Playwright with Chromium is needed only for the browser tests.
+
+```bash
+npm install                    # Tailwind + Prettier (the page)
+npm ci --prefix server         # the proxy's only dependency: @anthropic-ai/sdk
+
+npm run dev:proxy              # page + proxy on http://localhost:3000 with the MOCK model (no key)
+ANTHROPIC_API_KEY=sk-ant-... node server/dev.mjs     # same, with the real model
+```
+
+The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, reset. It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it) and `drop the intro` (the frame's CV check catches it).
+
+After changing classes in `src/index.html`, rebuild the CSS with `npx @tailwindcss/cli -i ./src/styles.css -o ./src/output.css`.
+
+## 6. Configuration
+
+All configuration is environment variables of the proxy (`server/claude-proxy.mjs`). Full table: [`server/README.md`](server/README.md#configuration-environment).
+
+The ones that matter:
+
+| Variable | Default | Notes |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | none | **Secret.** Without it, POST answers 503 and the chip says Claude isn't available. |
+| `CLAUDE_ENABLED` | `1` | Kill switch. |
+| `CLAUDE_MOCK` | off | `1` uses the mock model, which needs no key. Handy for a preview environment. |
+| `CLAUDE_MODEL` | `claude-haiku-5-5` | If you change it, update the `PRICE_*` variables. |
+| `ALLOWED_ORIGINS` | `https://mlrjs.de` | Add the preview host, e.g. `https://preview.mlrjs.de`. |
+| `TRUST_PROXY` | `none` | Set `cloudflare` behind Cloudflare. Otherwise every visitor shares one IP for rate limiting. |
+| `DAILY_BUDGET_USD` | `1` | |
+
+The browser always calls `/api/claude` on the page's own origin. No frontend configuration is needed.
+
+## 7. Deploying
+
+There are two pieces.
+
+1. **The static site.** Unchanged: `Dockerfile` (`lipanski/docker-static-website`) serves `src/`, including the new `src/claude/*.js`. The existing `docker-publish.yml` builds it.
+2. **The proxy.** New: `server/Dockerfile`, built from the repository root:
+   ```bash
+   docker build -f server/Dockerfile -t ghcr.io/hypercookie/landing-claude-proxy .
+   ```
+   The image is `node:22-alpine`, runs as the non-root user `node`, listens on 8080 and has `/healthz`. It contains only `server/` and `src/claude/guard.js`.
+
+Route `/api/claude` on the site's host to the proxy, like `/api/rack` today. Without that route, the chip still appears, but Claude reports it isn't set up. The rest of the page is unaffected.
+
+Checklist for production (details and a NetworkPolicy example in [`server/README.md`](server/README.md#deploy-k3s)):
+
+- [ ] A dedicated Anthropic workspace with a monthly spend limit, and an API key from it.
+- [ ] `kubectl create secret generic claude-proxy --from-literal=ANTHROPIC_API_KEY=sk-ant-...`
+- [ ] A Deployment with one replica (limits and budget are in memory), env from the secret, `TRUST_PROXY=cloudflare`, and `ALLOWED_ORIGINS` set.
+- [ ] A security context: `runAsNonRoot`, `readOnlyRootFilesystem`, drop all capabilities.
+- [ ] A NetworkPolicy: egress only to DNS and 443 (api.anthropic.com).
+- [ ] An Ingress or IngressRoute: `/api/claude` goes to the proxy on 8080.
+- [ ] Review the new Datenschutz section 6 (German draft, marked `ENTWURF` in the HTML) before going live.
+
+**For a preview**, run the proxy with `CLAUDE_MOCK=1` and no key, and add the preview host to `ALLOWED_ORIGINS`. Everything works end to end, with keyword answers.
+
+CI: `.github/workflows/claude-proxy.yml` runs the unit tests, builds the proxy image and smoke-tests it with the mock. It doesn't push the image; publishing is left to you.
+
+## 8. Tests
+
+```bash
+npm test                       # 39 unit tests (node:test), no browser, no key
+node test/e2e/run.mjs          # 15 browser tests (Playwright, Chromium), mock model
+SHOTS=/some/dir node test/e2e/run.mjs     # also keep the screenshots (never commit them: public repo)
+node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternatives as screenshots
+```
+
+- **Unit tests** (`test/*.test.mjs`):
+  - `guard`: around 60 adversarial inputs, plus lookalikes that must pass;
+  - `pipeline`: retry, reviewer rejection, refusal, cut-off output, syntax check, usage accounting;
+  - `limits`: rate windows, budget, IP hashing;
+  - `proxy`: origin, preflight, validation, 413, per-IP and global 429, forged `X-Forwarded-For`, budget, kill switch, concurrency, prompts never logged;
+  - `llm` prompt fencing;
+  - `sandbox`: CSP and srcdoc order and escaping.
+- **E2E tests** (`test/e2e/run.mjs`):
+  - the default page is untouched and the feature loads lazily;
+  - chip, then session, then version in the frame, then reload;
+  - the sandbox escape probe;
+  - link routing;
+  - undo, redo, reset (undoable) and compare;
+  - malicious output rejected; the reviewer rejects a CV removal;
+  - the missing-CV auto fix;
+  - the frame's terminal focuses the bar;
+  - canvas effects;
+  - the watchdog and `?original`;
+  - phone and desktop, light and dark, no horizontal scroll.
+
+## 9. Resetting, escape hatches and the kill switch
+
+- **The visitor:**
+  - **reset to original** in the bar, or `/reset` in the terminal; this is undoable;
+  - or close the tab, since everything lives in sessionStorage;
+  - or open `https://mlrjs.de/?original`, which always shows the untouched page.
+- **Broken or frozen version:** on reload, the watchdog shows the original page. A version that loads but misbehaves can be undone from the bar, which lives outside the frame and can't be touched by generated code.
+- **You (the operator):** set `CLAUDE_ENABLED=0` (or scale the proxy to 0) and the feature is off within seconds. The static page doesn't depend on the proxy. To remove the feature completely, delete the chip in `index.html` and the `claude`/`restyle` commands in `script.js`.
+
+## 10. Files
+
+| Path | What |
+|---|---|
+| `src/index.html` | + restyle chip, parent CSP meta (`frame-src 'self'`), inline "pending" flag so a saved version doesn't flash the original |
+| `src/script.js` | + `claude`/`restyle` commands, chip handler, terminal hooks, restore on load, link handling inside the sandbox |
+| `src/claude/guard.js` | Hard checks, shared by browser and proxy |
+| `src/claude/sandbox.js` | Assets → srcdoc, CSP, bootstrap, iframe attributes |
+| `src/claude/claude.js` | Version stack, bar, NDJSON client, watchdog, terminal session |
+| `server/claude-proxy.mjs` | HTTP proxy with all safeguards |
+| `server/lib/llm.mjs` | Author and reviewer prompts, schemas, Anthropic calls |
+| `server/lib/pipeline.mjs` | author → checks → reviewer → one retry |
+| `server/lib/limits.mjs` | Rate limiter, budget, IP hashing |
+| `server/lib/mock.mjs` | Keyword mock model |
+| `server/dev.mjs` | Local page + proxy on one origin |
+| `server/Dockerfile`, `server/README.md` | Proxy image and operations docs |
+| `test/` | Unit tests, e2e tests, UX mock generator |
+| `src/datenschutz.html` | + section 6 "Restyle mit Claude" and updated section 4 (draft, please review) |
+
+## 11. Known limits and open decisions
+
+- **Rate limits and budget are per process, in memory.** Run one replica. A restart resets the counters; the Anthropic workspace limit is the backstop.
+- **The CV check is textual.** It checks that the original texts are still in the DOM, not that they are visible. That is deliberate (games may hide parts until revealed); the reviewer judges reachability.
+- **The automatic "put the CV back" retry counts against the visitor's rate limit.**
+- **The guard is a deny-list and can be bypassed by obfuscation.** That only means the sandbox, not the guard, stops the code (see the probe test).
+- **Haiku 5.5 is the default** for speed and cost. A bigger model gives more ambitious results (games) at a higher price per wish. Change `CLAUDE_MODEL` and the `PRICE_*` variables.
+- **The chip is always shown,** even when the proxy is off. The first wish then gets a clear "Claude isn't available" answer. The alternative, an extra `GET /api/claude` on every page load to hide the chip, was rejected to keep the default page request-free.
+- **The Datenschutz text is a draft.** Please verify the parts on third-country transfer and retention at Anthropic.

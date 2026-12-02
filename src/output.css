@@ -675,6 +675,9 @@
   .mb-2 {
     margin-bottom: calc(var(--spacing) * 2);
   }
+  .mb-3 {
+    margin-bottom: calc(var(--spacing) * 3);
+  }
   .mb-10 {
     margin-bottom: calc(var(--spacing) * 10);
   }
@@ -870,6 +873,12 @@
   .border-current {
     border-color: currentcolor;
   }
+  .border-ember\/60 {
+    border-color: color-mix(in srgb, #ff5a1f 60%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--color-ember) 60%, transparent);
+    }
+  }
   .border-ink {
     border-color: var(--color-ink);
   }
@@ -965,6 +974,9 @@
   }
   .pl-2 {
     padding-left: calc(var(--spacing) * 2);
+  }
+  .text-left {
+    text-align: left;
   }
   .font-mono {
     font-family: var(--font-mono);
@@ -1169,6 +1181,9 @@
     .hover\:border-ember:hover {
       border-color: var(--color-ember);
     }
+    .hover\:bg-ember:hover {
+      background-color: var(--color-ember);
+    }
     .hover\:bg-ink:hover {
       background-color: var(--color-ink);
     }
@@ -1186,6 +1201,9 @@
     .hover\:text-ember:hover {
       color: var(--color-ember);
     }
+    .hover\:text-ink:hover {
+      color: var(--color-ink);
+    }
   }
   .aria-pressed\:border-ember[aria-pressed="true"] {
     border-color: var(--color-ember);
@@ -1194,6 +1212,12 @@
     color: var(--color-ember);
   }
   @media (width >= 40rem) {
+    .sm\:hidden {
+      display: none;
+    }
+    .sm\:inline {
+      display: inline;
+    }
     .sm\:grid-cols-4 {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }

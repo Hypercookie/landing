@@ -4,9 +4,22 @@ document.querySelectorAll("[data-year]").forEach((el) => {
 });
 
 // A tiny terminal in the hero. Static, except `kubectl get nodes`, which reads /api/rack from
-// this same server.
+// this same server, and `claude`, which restyles the page for this visitor (src/claude/).
 const out = document.getElementById("term-out");
 const input = document.getElementById("term-in");
+const ps = document.getElementById("term-ps");
+// Set when this copy of the page runs inside a visitor's restyled version (src/claude/sandbox.js).
+// There, links and the claude prompt go through the parent page.
+const sandbox = window.__sandbox;
+let claude = null;
+let session = false;
+const loadClaude = () => (claude ??= import("./claude/claude.js"));
+
+function openUrl(url, newTab = true) {
+    if (sandbox) sandbox.open(url);
+    else if (newTab) window.open(url, "_blank", "noopener");
+    else window.location.href = url;
+}
 const bootedAt = Date.now();
 const history = [];
 let historyIndex = 0;
@@ -44,6 +57,7 @@ const commands = {
         "  experience    jump to the timeline\n" +
         "  github        open GitHub\n" +
         "  contact       write me an email\n" +
+        "  claude        restyle this page, just for you\n" +
         "  neofetch      system info\n" +
         "  uptime        how long this tab has been up\n" +
         "  clear         clear the screen\n" +
@@ -61,15 +75,15 @@ const commands = {
     open: (args) => {
         const url = theses[args[0]];
         if (!url) return `open: ${args[0] ?? ""}: cannot open`;
-        window.open(url, "_blank", "noopener");
+        openUrl(url);
         return `opening ${args[0]}…`;
     },
     github: () => {
-        window.open("https://github.com/Hypercookie", "_blank");
+        openUrl("https://github.com/Hypercookie");
         return "opening github.com/Hypercookie…";
     },
     contact: () => {
-        window.location.href = "mailto:jannes@mlrjs.eu";
+        openUrl("mailto:jannes@mlrjs.eu", false);
         return "opening your mail client…";
     },
     neofetch: () =>
@@ -103,6 +117,8 @@ const commands = {
         "— Goethe, Faust I\n\n" +
         "pact signed. the dot stays on. type 'contact' to seal it.",
     faust: () => commands.pact(),
+    claude: (args) => startClaude(args.join(" ")),
+    restyle: (args) => startClaude(args.join(" ")),
     clear: () => {
         out.replaceChildren();
         return null;
@@ -135,6 +151,47 @@ function print(text, className = "") {
     line.textContent = text;
     out.append(line);
     out.scrollTop = out.scrollHeight;
+    return line;
+}
+
+// What src/claude/claude.js needs from the terminal.
+const term = {
+    print,
+    inSession: () => session,
+    setSession(on) {
+        session = on;
+        ps.innerHTML = on ? '<span class="text-ember">✻</span> claude &gt;' : '<span class="text-ember">~</span> $';
+        input.placeholder = on ? "describe a change, or /exit" : "type 'help'";
+    },
+    suggestions(list, onPick) {
+        document.getElementById("term-sugg")?.remove();
+        if (!list?.length) return;
+        const box = document.createElement("div");
+        box.id = "term-sugg";
+        box.className = "mb-2 flex flex-wrap gap-2";
+        for (const s of list) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "rounded-full border border-ink/20 px-3 py-1 text-xs transition-colors hover:border-ember hover:text-ember dark:border-bone/20";
+            b.textContent = s;
+            b.addEventListener("click", () => onPick(s));
+            box.append(b);
+        }
+        out.after(box);
+    },
+    submit: (text) => run(text),
+};
+
+function startClaude(wish) {
+    if (sandbox) {
+        sandbox.prompt(wish);
+        return "type your change in the bar at the top.";
+    }
+    loadClaude()
+        .then((m) => m.enter(term, wish || null))
+        .catch(() => print("claude: couldn't load. try reloading the page.", "text-ember"));
+    input.focus();
+    return null;
 }
 
 function run(raw) {
@@ -142,7 +199,8 @@ function run(raw) {
     if (!line) return;
     history.push(line);
     historyIndex = history.length;
-    print(`~ $ ${line}`, "text-steel");
+    print(`${session ? "✻ claude >" : "~ $"} ${line}`, "text-steel");
+    if (session) return claude.then((m) => m.handle(line));
     const [name, ...args] = line.split(/\s+/);
     const command = commands[name.toLowerCase()];
     if (!command) {
@@ -177,6 +235,19 @@ if (out && input) {
             }
         }
     });
+}
+
+// The "Restyle it with Claude" chip above the terminal.
+document.getElementById("restyle")?.addEventListener("click", () => {
+    if (sandbox) return sandbox.prompt("");
+    startClaude("");
+});
+
+// A saved restyled version (index.html marks it pending): show it again.
+if (!sandbox && document.documentElement.dataset.claude === "pending") {
+    loadClaude()
+        .then((m) => m.restore(term))
+        .catch(() => delete document.documentElement.dataset.claude);
 }
 
 // Rack mode: hover works on desktop, a click (or Enter) pins it

@@ -4,6 +4,37 @@
     <meta charset="UTF-8" />
     <title>Jannes Müller</title>
     <link rel="stylesheet" href="output.css" />
+    <!-- Generated versions run only in a sandboxed srcdoc frame (src/claude/sandbox.js); this stops
+         that frame from navigating itself to another site -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="frame-src 'self'; object-src 'none'; base-uri 'self'"
+    />
+    <!-- A visitor's own restyled version (src/claude/), kept in this tab's sessionStorage: hide the
+         original until it is shown, at most 4 s -->
+    <style>
+      html[data-claude="pending"] body > * {
+        visibility: hidden;
+      }
+      html[data-claude="on"],
+      html[data-claude="on"] body {
+        overflow: hidden;
+      }
+    </style>
+    <script>
+      try {
+        if (
+          sessionStorage.getItem("claude.v2") &&
+          !/[?&]original\b/.test(location.search)
+        ) {
+          const h = document.documentElement;
+          h.dataset.claude = "pending";
+          setTimeout(() => {
+            if (h.dataset.claude === "pending") delete h.dataset.claude;
+          }, 4000);
+        }
+      } catch {}
+    </script>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -78,10 +109,12 @@
     </svg>
 
     <header
+      data-c="header"
       class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-8"
     >
       <a
         href="#top"
+        data-c="logo"
         class="flex items-center gap-3"
         aria-label="Jannes Müller, back to top"
       >
@@ -90,7 +123,10 @@
         </svg>
         <span class="font-mono text-sm tracking-tight">jannes.müller</span>
       </a>
-      <nav class="flex items-center gap-2 font-mono text-xs sm:text-sm">
+      <nav
+        data-c="nav"
+        class="flex items-center gap-2 font-mono text-xs sm:text-sm"
+      >
         <a
           href="https://github.com/Hypercookie"
           class="rounded-full px-3 py-1.5 transition-colors hover:bg-ink/5 dark:hover:bg-slate"
@@ -106,17 +142,31 @@
 
     <main id="top">
       <section
+        data-c="hero"
         class="mx-auto grid min-h-[calc(100svh-5rem)] max-w-6xl content-center items-center gap-12 px-4 pt-8 pb-16 sm:px-8 lg:grid-cols-[1fr_auto] lg:gap-20"
       >
         <div>
           <div id="term" class="max-w-xl font-mono text-sm">
+            <button
+              type="button"
+              data-c="restyle"
+              id="restyle"
+              class="mb-3 inline-flex items-center gap-2 rounded-full border border-ember/60 px-3 py-1 text-left text-xs text-ink transition-colors hover:bg-ember hover:text-ink dark:text-bone dark:hover:text-ink"
+            >
+              <span class="text-ember" aria-hidden="true">✻</span>
+              <span class="sm:hidden">Restyle this page with Claude</span>
+              <span class="hidden sm:inline"
+                >Don't like this page? Restyle it with Claude</span
+              >
+              <span aria-hidden="true">→</span>
+            </button>
             <div
               id="term-out"
               class="mb-2 max-h-48 space-y-1 overflow-y-auto break-words whitespace-pre-wrap empty:hidden"
               aria-live="polite"
             ></div>
             <label class="flex items-center gap-2 text-steel">
-              <span class="shrink-0 whitespace-nowrap"
+              <span id="term-ps" class="shrink-0 whitespace-nowrap"
                 ><span class="text-ember">~</span> $</span
               >
               <input
@@ -137,13 +187,14 @@
             Hey, I'm Jannes.
           </h1>
           <p
+            data-c="intro"
             class="mt-6 max-w-xl text-lg leading-relaxed text-ink/75 sm:text-xl dark:text-bone/75"
           >
             A Java backend developer based in Germany. M.Sc. Computer Science
             with a focus on graph databases, currently building things at
             VisualVest in Frankfurt.
           </p>
-          <div class="mt-8 flex flex-wrap gap-3">
+          <div data-c="cta" class="mt-8 flex flex-wrap gap-3">
             <a
               href="mailto:jannes@mlrjs.eu"
               class="rounded-full bg-ember px-6 py-3 font-mono text-sm font-medium text-ink transition-colors hover:bg-ink hover:text-bone dark:hover:bg-bone dark:hover:text-ink"
@@ -158,6 +209,7 @@
             </a>
           </div>
           <dl
+            data-c="facts"
             class="mt-12 grid max-w-xl grid-cols-2 gap-x-6 gap-y-4 rounded-3xl bg-ink/5 p-6 font-mono text-sm sm:grid-cols-4 dark:bg-slate"
           >
             <div>
@@ -178,7 +230,7 @@
             </div>
           </dl>
         </div>
-        <div class="hidden lg:block">
+        <div data-c="rack-wrap" class="hidden lg:block">
           <button
             type="button"
             id="rack"
@@ -217,7 +269,9 @@
         id="Experience"
         class="mx-auto max-w-6xl scroll-mt-4 px-4 py-16 sm:px-8 sm:py-24"
       >
-        <p class="font-mono text-sm text-steel">01 / experience</p>
+        <p data-c="exp-label" class="font-mono text-sm text-steel">
+          01 / experience
+        </p>
         <h2 class="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
           Experience
         </h2>
@@ -230,6 +284,7 @@
               class="mb-2 flex items-center gap-2 font-mono text-xs text-steel lg:mb-0"
               role="group"
               aria-label="Filter timeline"
+              data-c="filters"
             >
               <button
                 type="button"
@@ -264,6 +319,7 @@
               </button>
             </div>
             <div
+              data-c="axis"
               class="grid font-mono text-[10px] text-steel sm:text-xs"
               style="grid-template-columns: repeat(7, minmax(0, 1fr))"
             >
@@ -296,17 +352,19 @@
                   <a
                     href="https://www.visualvest.de/"
                     target="_blank"
+                    data-c="org"
                     class="text-xl font-semibold tracking-tight transition-colors hover:text-ember"
                     >VisualVest</a
                   >
                   <span class="kind font-mono text-xs text-steel">work</span>
                 </div>
-                <div class="mt-0.5 font-mono text-xs text-steel">
+                <div data-c="role" class="mt-0.5 font-mono text-xs text-steel">
                   Java Backend Development · 2026 –
                   <span class="text-ember">present</span>
                 </div>
               </div>
               <div
+                data-c="bars"
                 class="grid min-h-8 items-center self-stretch"
                 style="grid-template-columns: repeat(84, minmax(0, 1fr))"
                 aria-hidden="true"
@@ -340,6 +398,7 @@
                   style="grid-row: 1; grid-column: 73 / span 12"
                 ></span>
                 <span
+                  data-c="bar"
                   class="h-3 rounded-full bg-ember"
                   style="grid-row: 1; grid-column: 73 / 85"
                 ></span>
@@ -354,15 +413,16 @@
                   <a
                     href="https://www.uni-konstanz.de/"
                     target="_blank"
+                    data-c="org"
                     class="text-xl font-semibold tracking-tight transition-colors hover:text-ember"
                     >University of Konstanz</a
                   >
                   <span class="kind font-mono text-xs text-steel">study</span>
                 </div>
-                <div class="mt-0.5 font-mono text-xs text-steel">
+                <div data-c="role" class="mt-0.5 font-mono text-xs text-steel">
                   M.Sc. Computer Science · Oct 2023 – Apr 2026
                 </div>
-                <div class="mt-1 font-mono text-xs text-steel/80">
+                <div data-c="tags" class="mt-1 font-mono text-xs text-steel/80">
                   <a
                     href="https://neo4j.com"
                     target="_blank"
@@ -384,7 +444,7 @@
                     >Graph Theory</a
                   >
                 </div>
-                <div class="mt-2">
+                <div data-c="thesis" class="mt-2">
                   <a
                     href="https://cdn.faustinus.eu/Master_Thesis.pdf"
                     target="_blank"
@@ -395,6 +455,7 @@
                 </div>
               </div>
               <div
+                data-c="bars"
                 class="grid min-h-8 items-center self-stretch"
                 style="grid-template-columns: repeat(84, minmax(0, 1fr))"
                 aria-hidden="true"
@@ -428,6 +489,7 @@
                   style="grid-row: 1; grid-column: 73 / span 12"
                 ></span>
                 <span
+                  data-c="bar"
                   class="h-3 rounded-full border-2 border-ink dark:border-bone"
                   style="grid-row: 1; grid-column: 46 / 76"
                 ></span>
@@ -442,15 +504,16 @@
                   <a
                     href="https://www.knime.com/"
                     target="_blank"
+                    data-c="org"
                     class="text-xl font-semibold tracking-tight transition-colors hover:text-ember"
                     >KNIME</a
                   >
                   <span class="kind font-mono text-xs text-steel">work</span>
                 </div>
-                <div class="mt-0.5 font-mono text-xs text-steel">
+                <div data-c="role" class="mt-0.5 font-mono text-xs text-steel">
                   Java Development · Apr 2023 – 2026
                 </div>
-                <div class="mt-1 font-mono text-xs text-steel/80">
+                <div data-c="tags" class="mt-1 font-mono text-xs text-steel/80">
                   <a
                     href="https://quarkus.io"
                     target="_blank"
@@ -474,6 +537,7 @@
                 </div>
               </div>
               <div
+                data-c="bars"
                 class="grid min-h-8 items-center self-stretch"
                 style="grid-template-columns: repeat(84, minmax(0, 1fr))"
                 aria-hidden="true"
@@ -507,6 +571,7 @@
                   style="grid-row: 1; grid-column: 73 / span 12"
                 ></span>
                 <span
+                  data-c="bar"
                   class="h-3 rounded-full bg-ink dark:bg-bone"
                   style="grid-row: 1; grid-column: 40 / 73"
                 ></span>
@@ -521,15 +586,16 @@
                   <a
                     href="https://www.uni-konstanz.de/"
                     target="_blank"
+                    data-c="org"
                     class="text-xl font-semibold tracking-tight transition-colors hover:text-ember"
                     >University of Konstanz</a
                   >
                   <span class="kind font-mono text-xs text-steel">work</span>
                 </div>
-                <div class="mt-0.5 font-mono text-xs text-steel">
+                <div data-c="role" class="mt-0.5 font-mono text-xs text-steel">
                   Full Stack Development · Apr 2022 – Apr 2023
                 </div>
-                <div class="mt-1 font-mono text-xs text-steel/80">
+                <div data-c="tags" class="mt-1 font-mono text-xs text-steel/80">
                   <a
                     href="https://angular.dev"
                     target="_blank"
@@ -553,6 +619,7 @@
                 </div>
               </div>
               <div
+                data-c="bars"
                 class="grid min-h-8 items-center self-stretch"
                 style="grid-template-columns: repeat(84, minmax(0, 1fr))"
                 aria-hidden="true"
@@ -586,6 +653,7 @@
                   style="grid-row: 1; grid-column: 73 / span 12"
                 ></span>
                 <span
+                  data-c="bar"
                   class="h-3 rounded-full bg-ink dark:bg-bone"
                   style="grid-row: 1; grid-column: 28 / 40"
                 ></span>
@@ -600,6 +668,7 @@
                   <a
                     href="https://www.uni-konstanz.de/"
                     target="_blank"
+                    data-c="org"
                     class="text-xl font-semibold tracking-tight transition-colors hover:text-ember"
                     >University of Konstanz</a
                   >
@@ -607,10 +676,10 @@
                     >work · study</span
                   >
                 </div>
-                <div class="mt-0.5 font-mono text-xs text-steel">
+                <div data-c="role" class="mt-0.5 font-mono text-xs text-steel">
                   Student Tutor · Oct 2020 – Apr 2022
                 </div>
-                <div class="mt-1 font-mono text-xs text-steel/80">
+                <div data-c="tags" class="mt-1 font-mono text-xs text-steel/80">
                   <a
                     href="https://dev.java"
                     target="_blank"
@@ -620,6 +689,7 @@
                 </div>
               </div>
               <div
+                data-c="bars"
                 class="grid min-h-8 items-center self-stretch"
                 style="grid-template-columns: repeat(84, minmax(0, 1fr))"
                 aria-hidden="true"
@@ -653,6 +723,7 @@
                   style="grid-row: 1; grid-column: 73 / span 12"
                 ></span>
                 <span
+                  data-c="bar"
                   class="bar-mixed h-3 rounded-full text-ink dark:text-bone"
                   style="grid-row: 1; grid-column: 10 / 28"
                 ></span>
@@ -667,15 +738,16 @@
                   <a
                     href="https://www.uni-konstanz.de/"
                     target="_blank"
+                    data-c="org"
                     class="text-xl font-semibold tracking-tight transition-colors hover:text-ember"
                     >University of Konstanz</a
                   >
                   <span class="kind font-mono text-xs text-steel">study</span>
                 </div>
-                <div class="mt-0.5 font-mono text-xs text-steel">
+                <div data-c="role" class="mt-0.5 font-mono text-xs text-steel">
                   B.Sc. Computer Science · Apr 2020 – Oct 2023
                 </div>
-                <div class="mt-1 font-mono text-xs text-steel/80">
+                <div data-c="tags" class="mt-1 font-mono text-xs text-steel/80">
                   <a
                     href="https://neo4j.com"
                     target="_blank"
@@ -697,7 +769,7 @@
                     >Graph Theory</a
                   >
                 </div>
-                <div class="mt-2">
+                <div data-c="thesis" class="mt-2">
                   <a
                     href="https://cdn.faustinus.eu/Bachelor_Thesis.pdf"
                     target="_blank"
@@ -708,6 +780,7 @@
                 </div>
               </div>
               <div
+                data-c="bars"
                 class="grid min-h-8 items-center self-stretch"
                 style="grid-template-columns: repeat(84, minmax(0, 1fr))"
                 aria-hidden="true"
@@ -741,6 +814,7 @@
                   style="grid-row: 1; grid-column: 73 / span 12"
                 ></span>
                 <span
+                  data-c="bar"
                   class="h-3 rounded-full border-2 border-ink dark:border-bone"
                   style="grid-row: 1; grid-column: 4 / 46"
                 ></span>
@@ -778,6 +852,7 @@
             href="https://512kb.club/"
             target="_blank"
             rel="noopener"
+            data-c="badge"
             class="self-start sm:self-auto"
           >
             <img

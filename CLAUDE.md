@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Build
 
-There are no npm scripts defined. Use the CLI directly:
+The page itself has no build scripts. Use the CLI directly:
 
 ```bash
 # Compile Tailwind CSS (run after editing styles.css or changing Tailwind config)
@@ -13,8 +13,14 @@ npx @tailwindcss/cli -i ./src/styles.css -o ./src/output.css
 # Watch mode during development
 npx @tailwindcss/cli -i ./src/styles.css -o ./src/output.css --watch
 
-# Format with Prettier (sorts Tailwind classes automatically)
+# Format with Prettier (sorts Tailwind classes automatically; config in prettier.config.cjs)
 npx prettier --write src/index.html
+
+# Restyle-with-Claude: proxy deps, unit tests, local page + proxy with the mock model, browser tests
+npm ci --prefix server
+npm test
+npm run dev:proxy          # http://localhost:3000, no API key needed
+node test/e2e/run.mjs      # Playwright; SHOTS=<dir> for screenshots (never into the repo)
 ```
 
 The compiled `src/output.css` is committed to the repository.
@@ -28,6 +34,12 @@ This is a single-page static portfolio site with no framework or bundler.
 - **`src/styles.css`** — Tailwind v4 source: self-hosted fonts, Faustinus `@theme` tokens, a few hand-written rules
 - **`src/output.css`** — compiled output, committed and served directly
 - **`src/script.js`** — footer year, hero terminal, console easter egg, live rack. The rack (hover/click) and `kubectl get nodes` fetch `/api/rack` on the same origin (served by `apps/rack-status` in the faustinus/cloud repo): real Ready/CPU/memory of the three servers. On timeout (1.5 s), error, invalid shape or data older than 2 min the rack shows its static default again
+- **`src/claude/`** — "Restyle it with Claude" (chip above the hero terminal, or `claude` in it), loaded lazily on first use:
+  - `guard.js`: hard security checks for a generated version `{v, css, html, js}`, shared by browser and proxy (no network, storage, other windows, eval, forms, passwords; sizes)
+  - `sandbox.js`: renders a version in a `sandbox="allow-scripts"` srcdoc iframe with a no-network CSP; a bootstrap routes links and reports alive/errors/missing CV texts to the parent. The parent page's CSP meta (`frame-src 'self'`) keeps the frame from navigating away
+  - `claude.js`: version stack in sessionStorage (`claude.v2`; undo/redo/reset), the sticky Ember bar (shadow DOM, outside the frame), NDJSON client for `/api/claude`, watchdog (`claude.boot`), `?original` escape hatch
+  - Security is enforced by code (sandbox, CSP, guard); "it must stay Jannes's CV" by the author/reviewer prompts in `server/lib/llm.mjs`
+- **`server/`** — the `/api/claude` proxy (Node, `@anthropic-ai/sdk`): rate limits, spend cap, kill switch, author → checks → reviewer pipeline with one retry, mock model. See `server/README.md` for env and deployment; image via `server/Dockerfile`
 - **`src/favicon.{ico,svg}`, `src/apple-touch-icon.png`, `src/img/brand/`** — Faustinus brand assets, copied from the brand kit (served locally, not from brand.faustinus.eu, so the page loads nothing from third parties as the Datenschutzerklärung promises)
 
 ## Deployment
@@ -45,4 +57,5 @@ Pushing to `master` triggers `.github/workflows/docker-publish.yml`, which:
 - **Fonts**: Inter (`font-sans`, body) and JetBrains Mono (`font-mono`, numbers/labels), self-hosted woff2 in `src/fonts/`. If fonts change, update the font names in `datenschutz.html` section 2
 - **Dark mode**: `media` strategy (Ink background in dark, Bone in light)
 - **Plugins**: `@tailwindcss/typography`
+- **Sources**: `src/claude/`, `server/` and `test/` are excluded from class scanning (`@source not`), so words in JS/prompts don't add CSS
 - **Prettier**: `prettier-plugin-tailwindcss` auto-sorts classes using `src/styles.css`

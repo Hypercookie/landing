@@ -1,0 +1,36 @@
+name: Restyle-with-Claude tests
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          check-latest: true
+
+      - name: Install proxy dependencies
+        run: npm ci --prefix server
+
+      - name: Unit tests (guard, limits, pipeline, proxy, sandbox)
+        run: npm test
+
+      - name: Build proxy image (not pushed)
+        run: docker build -f server/Dockerfile -t landing-claude-proxy:test .
+
+      - name: Proxy image starts and answers
+        run: |
+          docker run -d --name proxy -p 8080:8080 -e CLAUDE_MOCK=1 landing-claude-proxy:test
+          for i in $(seq 1 10); do curl -sf http://localhost:8080/healthz && break; sleep 1; done
+          curl -sf http://localhost:8080/api/claude | grep -q '"available":true'
+          docker rm -f proxy

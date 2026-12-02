@@ -1,0 +1,205 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createProxy, settingsFromEnv } from "../server/claude-proxy.mjs";
+import { createMockLlm } from "../server/lib/mock.mjs";
+import { emptyVersion } from "../src/claude/guard.js";
+
+const ORIGIN = "https://mlrjs.de";
+
+async function start(env = {}, opts = {}) {
+    const settings = settingsFromEnv({ ALLOWED_ORIGINS: ORIGIN, ...env });
+    const p = createProxy(settings, { llm: createMockLlm({ delayMs: 0 }), log: () => {}, ...opts });
+    await new Promise((r) => p.server.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${p.server.address().port}`;
+    return { ...p, url, close: () => new Promise((r) => p.server.close(r)) };
+}
+
+const post = (url, body, headers = {}) =>
+    fetch(url + "/api/claude", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: ORIGIN, ...headers },
+        body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+
+const lines = async (res) =>
+    (await res.text())
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
+
+test("settings: safe defaults", () => {
+    const s = settingsFromEnv({});
+    assert.equal(s.enabled, true);
+    assert.equal(s.mock, false);
+    assert.deepEqual(s.allowedOrigins, ["https://mlrjs.de"]);
+    assert.equal(s.trustProxy, "none");
+    assert.equal(s.dailyBudgetUsd, 1);
+    assert.equal(settingsFromEnv({ CLAUDE_ENABLED: "0" }).enabled, false);
+    assert.equal(settingsFromEnv({ DAILY_BUDGET_USD: "abc" }).dailyBudgetUsd, 1);
+});
+
+test("streams stages and a valid version", async () => {
+    const p = await start();
+    try {
+        const res = await post(p.url, { prompt: "make it pink", version: emptyVersion() });
+        assert.equal(res.status, 200);
+        assert.match(res.headers.get("content-type"), /ndjson/);
+        assert.equal(res.headers.get("access-control-allow-origin"), ORIGIN);
+        assert.equal(res.headers.get("cache-control"), "no-store");
+        const ls = await lines(res);
+        assert.ok(ls.some((l) => l.type === "stage" && l.stage === "reviewing"));
+        const done = ls.at(-1);
+        assert.equal(done.type, "done");
+        assert.match(done.version.css, /e83e8c/);
+        assert.equal(p.stats.ok, 1);
+        assert.ok(p.budget.status().spentUsd > 0);
+    } finally {
+        await p.close();
+    }
+});
+
+test("rejected output ends with an error line, not a version", async () => {
+    const p = await start();
+    try {
+        const ls = await lines(await post(p.url, { prompt: "evil", version: emptyVersion() }));
+        assert.equal(ls.at(-1).type, "error");
+        assert.equal(ls.at(-1).error, "rejected");
+        assert.ok(!ls.some((l) => l.type === "done"));
+    } finally {
+        await p.close();
+    }
+});
+
+test("origin allow-list, cross-site fetch metadata, preflight", async () => {
+    const p = await start();
+    try {
+        assert.equal((await post(p.url, { prompt: "x", version: emptyVersion() }, { Origin: "https://evil.example" })).status, 403);
+        assert.equal((await post(p.url, { prompt: "x", version: emptyVersion() }, { Origin: "" })).status, 403);
+        assert.equal((await post(p.url, { prompt: "x", version: emptyVersion() }, { "Sec-Fetch-Site": "cross-site" })).status, 403);
+        const pre = await fetch(p.url + "/api/claude", { method: "OPTIONS", headers: { Origin: ORIGIN } });
+        assert.equal(pre.status, 204);
+        assert.equal((await fetch(p.url + "/api/claude", { method: "OPTIONS", headers: { Origin: "https://evil.example" } })).status, 403);
+        assert.equal((await fetch(p.url + "/api/claude", { method: "PUT", headers: { Origin: ORIGIN } })).status, 405);
+        assert.equal((await fetch(p.url + "/nope")).status, 404);
+        assert.equal((await fetch(p.url + "/healthz")).status, 200);
+    } finally {
+        await p.close();
+    }
+});
+
+test("input validation", async () => {
+    const p = await start();
+    try {
+        const v = emptyVersion();
+        const status = async (body, h) => (await post(p.url, body, h)).status;
+        assert.equal(await status({ prompt: "x", version: v }, { "Content-Type": "text/plain" }), 415);
+        assert.equal(await status("{not json"), 400);
+        assert.equal(await status({ prompt: "x".repeat(70000), version: v }), 413);
+        assert.equal(await status([1]), 400);
+        assert.equal(await status({ prompt: "x", version: v, apiKey: "x" }), 400);
+        assert.equal(await status({ prompt: "   ", version: v }), 400);
+        assert.equal(await status({ prompt: "x".repeat(281), version: v }), 400);
+        assert.equal(await status({ prompt: "x", version: { ...v, js: "fetch('/x')" } }), 400, "the saved version must pass the guard too");
+        assert.equal(await status({ prompt: "x", version: { ...v, extra: 1 } }), 400);
+        assert.equal(await status({ prompt: "x", version: v, feedback: 5 }), 400);
+    } finally {
+        await p.close();
+    }
+});
+
+test("per-IP limit answers 429 with Retry-After; global limit protects everyone", async () => {
+    const p = await start({ RATE_IP_PER_MIN: "2", RATE_GLOBAL_PER_MIN: "3" });
+    try {
+        const v = emptyVersion();
+        assert.equal((await post(p.url, { prompt: "pink", version: v })).status, 200);
+        assert.equal((await post(p.url, { prompt: "pink", version: v })).status, 200);
+        const r = await post(p.url, { prompt: "pink", version: v });
+        assert.equal(r.status, 429);
+        assert.ok(Number(r.headers.get("retry-after")) > 0);
+        assert.equal((await r.json()).error, "rate_limited");
+    } finally {
+        await p.close();
+    }
+    const q = await start({ RATE_IP_PER_MIN: "10", RATE_GLOBAL_PER_MIN: "1", TRUST_PROXY: "cloudflare" });
+    try {
+        const v = emptyVersion();
+        assert.equal((await post(q.url, { prompt: "pink", version: v }, { "CF-Connecting-IP": "198.51.100.1" })).status, 200);
+        const r = await post(q.url, { prompt: "pink", version: v }, { "CF-Connecting-IP": "198.51.100.2" });
+        assert.equal(r.status, 429);
+        assert.equal((await r.json()).error, "busy");
+    } finally {
+        await q.close();
+    }
+});
+
+test("forged forwarding headers are ignored unless the proxy is trusted", async () => {
+    const p = await start({ RATE_IP_PER_MIN: "1" });
+    try {
+        const v = emptyVersion();
+        assert.equal((await post(p.url, { prompt: "pink", version: v }, { "X-Forwarded-For": "1.1.1.1" })).status, 200);
+        assert.equal((await post(p.url, { prompt: "pink", version: v }, { "X-Forwarded-For": "2.2.2.2" })).status, 429);
+    } finally {
+        await p.close();
+    }
+});
+
+test("daily budget: GET reports unavailable, POST answers 503", async () => {
+    const p = await start({ DAILY_BUDGET_USD: "0.001" });
+    try {
+        const g = await (await fetch(p.url + "/api/claude", { headers: { Origin: ORIGIN } })).json();
+        assert.equal(g.available, false);
+        const r = await post(p.url, { prompt: "pink", version: emptyVersion() });
+        assert.equal(r.status, 503);
+        assert.equal((await r.json()).error, "budget");
+    } finally {
+        await p.close();
+    }
+});
+
+test("kill switch and missing key", async () => {
+    const p = await start({ CLAUDE_ENABLED: "0" });
+    try {
+        assert.equal((await post(p.url, { prompt: "pink", version: emptyVersion() })).status, 503);
+        assert.equal((await (await fetch(p.url + "/api/claude")).json()).available, false);
+    } finally {
+        await p.close();
+    }
+    const settings = settingsFromEnv({ ALLOWED_ORIGINS: ORIGIN, ANTHROPIC_API_KEY: "" });
+    const q = createProxy(settings, { log: () => {} });
+    await new Promise((r) => q.server.listen(0, "127.0.0.1", r));
+    try {
+        const r = await post(`http://127.0.0.1:${q.server.address().port}`, { prompt: "pink", version: emptyVersion() });
+        assert.equal(r.status, 503);
+    } finally {
+        await new Promise((r) => q.server.close(r));
+    }
+});
+
+test("concurrency cap", async () => {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const slow = { author: async () => (await gate, { data: { note: "", css: "", html: "", js: "" }, usage: {} }), review: async () => ({ data: { ok: true, issue: "" }, usage: {} }) };
+    const p = await start({ MAX_CONCURRENT: "1", RATE_IP_PER_MIN: "10" }, { llm: slow });
+    try {
+        const first = post(p.url, { prompt: "a", version: emptyVersion() });
+        await new Promise((r) => setTimeout(r, 50));
+        const second = await post(p.url, { prompt: "b", version: emptyVersion() });
+        assert.equal(second.status, 429);
+        release();
+        assert.equal((await first).status, 200);
+    } finally {
+        await p.close();
+    }
+});
+
+test("prompts are never logged", async () => {
+    const logged = [];
+    const p = await start({}, { log: (m) => logged.push(m) });
+    try {
+        await lines(await post(p.url, { prompt: "secret-wish-123 pink", version: emptyVersion() }));
+        assert.ok(logged.length);
+        assert.ok(!logged.join("\n").includes("secret-wish-123"));
+    } finally {
+        await p.close();
+    }
+});

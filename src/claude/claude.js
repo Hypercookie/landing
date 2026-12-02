@@ -1,0 +1,514 @@
+// "Restyle with Claude": a visitor describes a change, the proxy (/api/claude) answers with a new
+// version of the page (css/html/js), and this file shows it to this visitor only, in a sandboxed
+// iframe (sandbox.js). Loaded on demand, so the default page doesn't pay for it.
+//
+// Versions live in a stack in this tab's sessionStorage (undo/redo/reset). Every version is
+// checked again here before it runs, whatever the server said. The bar at the top lives in this
+// page, not in the frame, so no generated code can hide it, fake it or press its buttons.
+
+import { checkVersion, emptyVersion, isEmpty, cleanNote, LIMITS } from "./guard.js";
+import { loadAssets, buildSrcdoc, createFrame } from "./sandbox.js";
+
+const API = "/api/claude";
+const KEY = "claude.v2";
+const BOOT = "claude.boot";
+const NOTICE = "claude.notice";
+const MAX_STACK = 30;
+const TIMEOUT_MS = 100000;
+const ALIVE_MS = 6000;
+
+export const SUGGESTIONS = ["make it brutalist", "90s newspaper", "a snake game that reveals my CV", "dark and neon green", "make it snow"];
+
+let stack = [emptyVersion()];
+let index = 0;
+let term = null;
+let busy = false;
+let bar = null;
+let frame = null;
+let assets = null;
+let aliveTimer = null;
+let nudge = null; // { prompt, base } after a fresh answer: one automatic "put the CV back" retry
+let errorShown = false;
+
+const store = {
+    get(k) {
+        try {
+            return sessionStorage.getItem(k);
+        } catch {
+            return null;
+        }
+    },
+    set(k, v) {
+        try {
+            if (v === null) sessionStorage.removeItem(k);
+            else sessionStorage.setItem(k, v);
+            return true;
+        } catch {
+            return false;
+        }
+    },
+};
+
+const current = () => stack[index];
+const steps = () => stack.slice(1, index + 1).filter((v) => !isEmpty(v)).length;
+
+function load() {
+    try {
+        const saved = JSON.parse(store.get(KEY) ?? "null");
+        if (
+            saved &&
+            Array.isArray(saved.stack) &&
+            saved.stack.length >= 1 &&
+            saved.stack.length <= MAX_STACK &&
+            Number.isInteger(saved.i) &&
+            saved.i >= 0 &&
+            saved.i < saved.stack.length &&
+            saved.stack.every((v) => checkVersion(v).length === 0)
+        ) {
+            stack = saved.stack;
+            index = saved.i;
+            return;
+        }
+    } catch {}
+    stack = [emptyVersion()];
+    index = 0;
+    store.set(KEY, null);
+}
+
+function save() {
+    if (stack.length === 1 && isEmpty(current())) return store.set(KEY, null);
+    // Out of quota: drop the oldest steps until it fits.
+    while (!store.set(KEY, JSON.stringify({ stack, i: index })) && stack.length > 2 && index > 1) {
+        stack.splice(1, 1);
+        index--;
+    }
+}
+
+function commit(version, { replace = false } = {}) {
+    if (replace && index > 0) stack[index] = version;
+    else {
+        stack = stack.slice(0, index + 1);
+        stack.push(version);
+        if (stack.length > MAX_STACK) stack.splice(1, stack.length - MAX_STACK);
+        index = stack.length - 1;
+    }
+    save();
+    return show();
+}
+
+export function undo() {
+    if (busy || index === 0) return false;
+    index--;
+    save();
+    show();
+    return true;
+}
+
+export function redo() {
+    if (busy || index >= stack.length - 1) return false;
+    index++;
+    save();
+    show();
+    return true;
+}
+
+// Reset is a step too, so it can be undone.
+export function reset() {
+    if (busy || isEmpty(current())) return false;
+    commit(emptyVersion());
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Showing a version: the original page, or the frame on top of it.
+
+const pageParts = () => [...document.body.children].filter((el) => el !== bar && el !== frame && el.tagName !== "SCRIPT");
+
+function setMode(mode) {
+    const html = document.documentElement;
+    if (mode) html.dataset.claude = mode;
+    else delete html.dataset.claude;
+    const hidden = mode === "on";
+    for (const el of pageParts()) {
+        el.inert = hidden;
+        if (hidden) el.setAttribute("aria-hidden", "true");
+        else el.removeAttribute("aria-hidden");
+    }
+}
+
+async function show() {
+    renderBar();
+    const v = current();
+    clearTimeout(aliveTimer);
+    errorShown = false;
+    if (isEmpty(v)) {
+        frame?.remove();
+        frame = null;
+        store.set(BOOT, null);
+        setMode(bar ? "bar" : null);
+        return;
+    }
+    try {
+        assets ??= await loadAssets();
+    } catch {
+        status("couldn't load the page for your version. try reloading.", "error");
+        setMode(bar ? "bar" : null);
+        return;
+    }
+    if (current() !== v) return; // something newer came in while loading
+    if (!frame) {
+        frame = createFrame();
+        frame.style.cssText =
+            "position:fixed;left:0;right:0;bottom:0;width:100%;border:0;margin:0;padding:0;z-index:2147482000;background:#ede8df;color-scheme:light dark;display:block";
+        bar.after(frame);
+        placeFrame();
+    }
+    // Watchdog: cleared when the frame says it is alive. Still set on the next load = this
+    // version hung or crashed the tab, so it is skipped then.
+    store.set(BOOT, String(index));
+    aliveTimer = setTimeout(() => status("this version is slow to start or broken. undo goes back a step.", "error"), ALIVE_MS);
+    frame.srcdoc = buildSrcdoc(assets, v);
+    setMode("on");
+}
+
+function placeFrame() {
+    if (!frame || !bar) return;
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    frame.style.top = `${h}px`;
+    frame.style.height = `calc(100% - ${h}px)`;
+}
+
+function openLink(url) {
+    if (typeof url !== "string" || !assets?.links.has(url)) {
+        status("this version tried to open a link that isn't on the original page. blocked it.", "error");
+        return;
+    }
+    const u = new URL(url);
+    if (u.protocol === "mailto:" || u.origin === location.origin) location.href = url;
+    else window.open(url, "_blank", "noopener,noreferrer");
+}
+
+addEventListener("message", (e) => {
+    if (!frame || e.source !== frame.contentWindow) return;
+    const d = e.data;
+    if (!d || typeof d !== "object" || d.claudeSandbox !== 1 || typeof d.t !== "string") return;
+    if (d.t === "alive") {
+        clearTimeout(aliveTimer);
+        store.set(BOOT, null);
+    } else if (d.t === "error") {
+        if (!errorShown) status(`a script in this version failed: ${String(d.msg).slice(0, 120)}`, "error");
+        errorShown = true;
+    } else if (d.t === "link") openLink(d.url);
+    else if (d.t === "prompt") focusPrompt(typeof d.text === "string" ? d.text.slice(0, LIMITS.prompt) : "");
+    else if (d.t === "check" && Array.isArray(d.missing)) onCheck(d.missing.filter((i) => Number.isInteger(i) && i >= 0 && i < assets.expected.length));
+});
+
+function onCheck(missing) {
+    const pending = nudge;
+    nudge = null;
+    if (!missing.length) return;
+    const texts = missing.map((i) => assets.expected[i]);
+    if (pending && !busy) {
+        status("some parts of the CV went missing. asking claude to put them back…");
+        send(pending.prompt, {
+            base: pending.base,
+            replace: true,
+            feedback:
+                "After your code ran, these CV texts were no longer anywhere in the page (not even hidden):\n- " +
+                texts.slice(0, 12).join("\n- ") +
+                "\nKeep every original element in the DOM (hidden until revealed is fine) and keep the rest of the design.",
+        });
+    } else status(`heads up: ${texts.length} part${texts.length === 1 ? " of the CV is" : "s of the CV are"} missing in this version. undo or reset brings ${texts.length === 1 ? "it" : "them"} back.`, "error");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The bar. In a shadow root with fixed brand colours, in this page (outside the frame).
+
+const BAR_CSS = `
+:host{all:initial;position:sticky;top:0;z-index:2147483000;display:block}
+*{box-sizing:border-box}
+.bar{background:#ff5a1f;color:#0b0d12;font:500 12px/1.4 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;padding:8px 16px;text-align:left}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;max-width:1152px;margin:0 auto}
+.msg{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.short{display:none}
+form{display:flex;flex:1 1 260px;min-width:0;gap:6px;align-items:center;background:#0b0d12;border-radius:999px;padding:3px 3px 3px 12px}
+input{all:unset;flex:1;min-width:0;color:#ede8df;font:inherit;font-size:13px;padding:4px 0}
+input::placeholder{color:#9ca3af}
+.send{background:#ff5a1f;color:#0b0d12;text-decoration:none;padding:4px 12px}
+.send:hover{background:#ede8df}
+.tools{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
+button{all:unset;cursor:pointer;padding:4px 10px;border-radius:999px;color:#0b0d12;text-decoration:underline;text-underline-offset:3px;font:inherit;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:hover{background:rgba(11,13,18,.12)}
+button:focus-visible,input:focus-visible{outline:2px solid #ede8df;outline-offset:2px}
+.tools button:focus-visible{outline-color:#0b0d12}
+button[disabled]{opacity:.45;cursor:default;background:none}
+button.reset{background:#0b0d12;color:#ede8df;text-decoration:none}
+button.reset:hover{background:#1b1f2a}
+button.reset[disabled]{background:#0b0d12}
+button[aria-pressed=true]{background:#0b0d12;color:#ede8df;text-decoration:none}
+.status{max-width:1152px;margin:4px auto 0;min-height:0}
+.status:empty{display:none}
+.status.error{font-weight:700}
+@media (max-width:639px){.long{display:none}.short{display:inline}.bar{padding:6px 10px}.row{gap:6px}form{order:3;flex-basis:100%}.tools{margin-left:auto}button{padding:4px 7px}}
+`;
+
+function renderBar() {
+    const needed = stack.length > 1 || !isEmpty(current());
+    if (!needed) {
+        bar?.remove();
+        bar = null;
+        return;
+    }
+    if (!bar) {
+        bar = document.createElement("claude-bar");
+        bar.setAttribute("role", "region");
+        bar.setAttribute("aria-label", "Your restyled version of this page");
+        const root = bar.attachShadow({ mode: "open" });
+        root.innerHTML =
+            `<style>${BAR_CSS}</style><div class="bar"><div class="row">` +
+            `<span class="msg">✻ <span class="long">You're viewing your own version of this page</span><span class="short">your version</span><span class="count"></span></span>` +
+            `<form><input name="p" maxlength="${LIMITS.prompt}" autocomplete="off" placeholder="describe a change…" aria-label="Describe a change for Claude"><button class="send" type="submit">send</button></form>` +
+            `<span class="tools"><button class="undo" type="button">undo</button><button class="redo" type="button">redo</button>` +
+            `<button class="cmp" type="button" aria-pressed="false" title="Hold to see the original page"><span class="long">hold to compare</span><span class="short">compare</span></button>` +
+            `<button class="reset" type="button"><span class="long">reset to original</span><span class="short">reset</span></button></span>` +
+            `</div><div class="status" role="status" aria-live="polite"></div></div>`;
+        const $ = (s) => root.querySelector(s);
+        $("form").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const p = $("input").value.trim();
+            if (p && !busy) {
+                $("input").value = "";
+                send(p);
+            }
+        });
+        $(".undo").addEventListener("click", () => undo() && status("went back a step."));
+        $(".redo").addEventListener("click", () => redo() && status("forward a step again."));
+        $(".reset").addEventListener("click", () => reset() && status("back to the original page. undo brings your version back."));
+        const cmp = $(".cmp");
+        const peek = (on) => {
+            if (!frame) return;
+            cmp.setAttribute("aria-pressed", String(on));
+            frame.style.visibility = on ? "hidden" : "";
+            setMode(on ? "bar" : "on");
+        };
+        cmp.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            peek(true);
+        });
+        for (const ev of ["pointerup", "pointerleave", "pointercancel", "blur"]) cmp.addEventListener(ev, () => peek(false));
+        cmp.addEventListener("keydown", (e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), peek(true)));
+        cmp.addEventListener("keyup", () => peek(false));
+        cmp.addEventListener("contextmenu", (e) => e.preventDefault());
+        document.body.prepend(bar);
+        new ResizeObserver(placeFrame).observe(bar);
+    }
+    const root = bar.shadowRoot;
+    const n = steps();
+    root.querySelector(".count").textContent = isEmpty(current()) ? " · original look" : ` · ${n} change${n === 1 ? "" : "s"}`;
+    root.querySelector(".undo").disabled = busy || index === 0;
+    root.querySelector(".redo").disabled = busy || index >= stack.length - 1;
+    root.querySelector(".reset").disabled = busy || isEmpty(current());
+    root.querySelector(".cmp").disabled = !frame && isEmpty(current());
+    root.querySelector(".send").disabled = busy;
+    root.querySelector("input").disabled = busy;
+}
+
+function status(text, kind = "") {
+    if (bar) {
+        const el = bar.shadowRoot.querySelector(".status");
+        el.textContent = text;
+        el.className = `status ${kind}`;
+    }
+    if (term && !frame) say(text, kind === "error" ? "text-ember" : "text-steel");
+}
+
+function focusPrompt(text) {
+    if (!bar) return;
+    const input = bar.shadowRoot.querySelector("input");
+    if (text) input.value = text;
+    input.focus();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Terminal session (on the original page, before there is a version)
+
+const say = (text, cls = "") => term?.print(text, cls);
+
+export function enter(t, oneShot) {
+    term = t;
+    if (frame) return focusPrompt(oneShot ?? "");
+    if (!term.inSession()) {
+        term.setSession(true);
+        say("✻ claude restyles this page, just for you, in this tab. anything goes: looks, layouts, animations, games. your CV stays your CV.");
+        say("describe a change, or pick one below. /undo, /redo, /reset, /exit, /help.", "text-steel");
+        if (!store.get(NOTICE)) {
+            say("note: what you type goes to Anthropic's API through this site's server. don't type personal data.", "text-steel");
+            store.set(NOTICE, "1");
+        }
+        term.suggestions(SUGGESTIONS, (s) => term.submit(s));
+    }
+    if (oneShot) send(oneShot);
+}
+
+function exit() {
+    term.setSession(false);
+    term.suggestions([]);
+    say("bye. type 'claude' to come back.", "text-steel");
+}
+
+export function handle(line) {
+    const cmd = line.trim();
+    if (!cmd) return;
+    const word = cmd.replace(/^\//, "").toLowerCase();
+    if (cmd.startsWith("/") || ["exit", "quit", "q", "undo", "redo", "reset", "help"].includes(word)) {
+        switch (word.split(/\s+/)[0]) {
+            case "undo":
+                return say(undo() ? "went back a step." : "nothing to undo.");
+            case "redo":
+                return say(redo() ? "forward a step again." : "nothing to redo.");
+            case "reset":
+                return say(reset() ? "back to the original page." : "this is already the original page.");
+            case "exit":
+            case "quit":
+            case "q":
+                return exit();
+            case "help":
+                return say(
+                    "describe any change, e.g. 'make it look like a 90s newspaper' or 'turn my CV into a snake game'.\n" +
+                        "  /undo /redo    step through your versions\n" +
+                        "  /reset         back to the original page (undoable)\n" +
+                        "  /exit          back to the normal terminal\n" +
+                        "add ?original to the address to see the untouched page any time.",
+                );
+            default:
+                return say(`${cmd}: unknown. try /help.`, "text-ember");
+        }
+    }
+    return send(cmd);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Talking to the proxy: NDJSON stream of stage lines, then "done" or "error".
+
+const STAGES = {
+    writing: (l) => `writing${l.chars ? ` · ${(l.chars / 1000).toFixed(1)}k chars` : ""}${l.attempt > 1 ? " (second try)" : ""}`,
+    checking: () => "checking the code",
+    reviewing: () => "reviewing the result",
+    retrying: () => "found a problem, trying again",
+};
+
+async function send(prompt, { base = current(), feedback, replace = false } = {}) {
+    if (busy) return status("still working on the last one…");
+    if (prompt.length > LIMITS.prompt) return status(`that's a bit long. keep it under ${LIMITS.prompt} characters.`, "error");
+    busy = true;
+    renderBar();
+    term?.suggestions([]);
+    const frames = ["✻", "✼", "✽", "✾"];
+    const started = Date.now();
+    let stage = "thinking";
+    let f = 0;
+    const line = !frame ? term?.print("", "text-steel") : null;
+    const tick = () => {
+        const text = `${frames[++f % frames.length]} ${stage}… ${Math.floor((Date.now() - started) / 1000)}s`;
+        if (line) line.textContent = text;
+        if (bar) {
+            const el = bar.shadowRoot.querySelector(".status");
+            el.textContent = text;
+            el.className = "status";
+        }
+    };
+    tick();
+    const timer = setInterval(tick, 250);
+    const ctrl = new AbortController();
+    const abort = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    let result = null;
+    let failure = null;
+    try {
+        const body = { prompt, version: base };
+        if (feedback) body.feedback = feedback.slice(0, LIMITS.feedback);
+        const res = await fetch(API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: ctrl.signal,
+            credentials: "omit",
+        });
+        if (!res.ok || !res.body) {
+            let data = null;
+            try {
+                data = await res.json();
+            } catch {}
+            failure = typeof data?.message === "string" ? data.message.slice(0, 200) : res.status === 404 ? "claude isn't set up on this server yet." : `claude failed (${res.status}).`;
+        } else {
+            const reader = res.body.getReader();
+            const dec = new TextDecoder();
+            let buf = "";
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (value) buf += dec.decode(value, { stream: true });
+                let nl;
+                while ((nl = buf.indexOf("\n")) >= 0) {
+                    const raw = buf.slice(0, nl);
+                    buf = buf.slice(nl + 1);
+                    let l;
+                    try {
+                        l = JSON.parse(raw);
+                    } catch {
+                        continue;
+                    }
+                    if (l?.type === "stage" && STAGES[l.stage]) stage = STAGES[l.stage](l);
+                    else if (l?.type === "done") result = l;
+                    else if (l?.type === "error") failure = typeof l.message === "string" ? l.message.slice(0, 200) : "claude failed.";
+                }
+                if (done) break;
+            }
+            if (!result && !failure) failure = "the answer got cut off. try again.";
+        }
+    } catch (e) {
+        failure = e.name === "AbortError" ? "claude took too long. try again." : "can't reach claude. are you offline?";
+    } finally {
+        clearInterval(timer);
+        clearTimeout(abort);
+        line?.remove();
+        busy = false;
+        renderBar();
+    }
+    if (failure) return status(failure, "error");
+    const next = result.version;
+    if (checkVersion(next).length) return status("claude sent something this page can't run. nothing changed.", "error");
+    const note = cleanNote(result.note);
+    if (term && !frame) say(`claude: ${note || "done."}`);
+    const same = next.css === base.css && next.html === base.html && next.js === base.js;
+    if (same && !replace) return status(note || "nothing changed.");
+    nudge = feedback ? null : { prompt, base };
+    await commit(next, { replace });
+    status(note ? `claude: ${note}` : "here's your version.");
+}
+
+// ---------------------------------------------------------------------------------------------
+// On page load with a saved version (index.html sets data-claude="pending").
+
+export function restore(t) {
+    term = t ?? term;
+    load();
+    if (new URLSearchParams(location.search).has("original")) {
+        setMode(null);
+        return;
+    }
+    const boot = store.get(BOOT);
+    if (boot !== null && !isEmpty(current())) {
+        // The last render never reported back: it froze or crashed the tab. Show the original
+        // page; redo brings the version back if the visitor wants to try again.
+        store.set(BOOT, null);
+        index = 0;
+        save();
+        show();
+        status("your last version froze or broke the page, so this is the original again. redo brings it back.", "error");
+        return;
+    }
+    show();
+}
+
+export const _test = { get stack() { return stack; }, get index() { return index; } };
+
+load();

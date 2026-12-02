@@ -1,0 +1,13 @@
+{
+  "name": "landing-claude-proxy",
+  "private": true,
+  "type": "module",
+  "description": "Proxy for the page's restyle-with-Claude feature: wish -> sandboxed css/html/js version",
+  "main": "claude-proxy.mjs",
+  "scripts": {
+    "start": "node claude-proxy.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0"
+  }
+}

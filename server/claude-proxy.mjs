@@ -1,0 +1,215 @@
+// HTTP proxy for the page's "restyle with Claude" feature. POST /api/claude { prompt, version,
+// feedback? } and get back a new version of the page (css/html/js) that has passed the hard checks
+// and the reviewer. The answer streams as NDJSON: progress lines, then one "done" or "error" line.
+// The Anthropic API key lives only here (env), never in a prompt or the page.
+//
+// Safeguards, in the order a request meets them: kill switch, method/path, Origin allow-list,
+// content type and body size, input checks, per-IP and global rate limits, concurrency cap, daily
+// spend cap, then the model pipeline (no tools) with hard output checks and a reviewer pass.
+// Prompts are never logged.
+
+import http from "node:http";
+import { pathToFileURL } from "node:url";
+import { checkVersion, VERSION, LIMITS } from "../src/claude/guard.js";
+import { RateLimiter, Budget, ipHasher } from "./lib/limits.mjs";
+import { runPipeline, PipelineError } from "./lib/pipeline.mjs";
+import { createAnthropicLlm } from "./lib/llm.mjs";
+import { createMockLlm } from "./lib/mock.mjs";
+
+const num = (v, d) => (v === undefined || v === "" || Number.isNaN(Number(v)) ? d : Number(v));
+
+export function settingsFromEnv(env = process.env) {
+    return {
+        port: num(env.PORT, 8080),
+        enabled: env.CLAUDE_ENABLED !== "0" && env.CLAUDE_ENABLED !== "false",
+        mock: env.CLAUDE_MOCK === "1",
+        apiKey: env.ANTHROPIC_API_KEY ?? "",
+        model: env.CLAUDE_MODEL || "claude-haiku-5-5",
+        review: env.CLAUDE_REVIEW !== "0",
+        maxOutputTokens: num(env.CLAUDE_MAX_OUTPUT_TOKENS, 8000),
+        allowedOrigins: (env.ALLOWED_ORIGINS || "https://mlrjs.de").split(",").map((s) => s.trim()).filter(Boolean),
+        trustProxy: env.TRUST_PROXY || "none", // none | cloudflare | xff
+        maxPrompt: num(env.MAX_PROMPT_CHARS, LIMITS.prompt),
+        maxConcurrent: num(env.MAX_CONCURRENT, 4),
+        rate: {
+            ipMinute: num(env.RATE_IP_PER_MIN, 4),
+            ipDay: num(env.RATE_IP_PER_DAY, 30),
+            globalMinute: num(env.RATE_GLOBAL_PER_MIN, 30),
+            globalDay: num(env.RATE_GLOBAL_PER_DAY, 600),
+        },
+        dailyBudgetUsd: num(env.DAILY_BUDGET_USD, 1),
+        // USD per million tokens; defaults are Claude Haiku 5.5 (prompts <= 100K tokens).
+        price: { input: num(env.PRICE_INPUT_PER_MTOK, 0.1), cached: num(env.PRICE_CACHED_PER_MTOK, 0.01), output: num(env.PRICE_OUTPUT_PER_MTOK, 0.5) },
+    };
+}
+
+const MAX_BODY = 64 * 1024;
+
+export function createProxy(settings, { llm, now = Date.now, log = (m) => console.log(m) } = {}) {
+    const s = settings;
+    if (!llm) {
+        if (s.mock) llm = createMockLlm();
+        else if (s.apiKey) llm = createAnthropicLlm({ apiKey: s.apiKey, model: s.model, maxTokens: s.maxOutputTokens });
+    }
+    const perIp = new RateLimiter({ perMinute: s.rate.ipMinute, perDay: s.rate.ipDay, now });
+    const global = new RateLimiter({ perMinute: s.rate.globalMinute, perDay: s.rate.globalDay, now });
+    const budget = new Budget({ dailyUsd: s.dailyBudgetUsd, pricePerMTok: s.price, now });
+    const hash = ipHasher(now);
+    // Worst case for one request: two author and two reviewer calls.
+    const worstCase = budget.cost({ input: 2 * 22000 + 2 * 18000, output: 2 * s.maxOutputTokens + 2 * 400 });
+    let inFlight = 0;
+    const stats = { ok: 0, failed: 0 };
+
+    function clientIp(req) {
+        if (s.trustProxy === "cloudflare" && req.headers["cf-connecting-ip"]) return String(req.headers["cf-connecting-ip"]);
+        if (s.trustProxy === "xff" && req.headers["x-forwarded-for"]) return String(req.headers["x-forwarded-for"]).split(",")[0].trim();
+        return req.socket.remoteAddress ?? "unknown";
+    }
+
+    function send(res, status, body, headers = {}) {
+        const data = JSON.stringify(body);
+        res.writeHead(status, {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Length": Buffer.byteLength(data),
+            ...headers,
+        });
+        res.end(data);
+    }
+
+    const fail = (res, status, error, message, headers) => send(res, status, { error, message }, headers);
+
+    function readBody(req) {
+        return new Promise((resolve, reject) => {
+            let size = 0;
+            const chunks = [];
+            req.on("data", (c) => {
+                size += c.length;
+                if (size > MAX_BODY) {
+                    // stop buffering, drain the rest, answer 413 and close the connection
+                    req.removeAllListeners("data");
+                    req.resume();
+                    reject(new Error("too_large"));
+                } else chunks.push(c);
+            });
+            req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+            req.on("error", reject);
+        });
+    }
+
+    async function handle(req, res) {
+        const url = new URL(req.url, "http://x");
+        if (url.pathname === "/healthz") return send(res, 200, { ok: true });
+        if (url.pathname !== "/api/claude") return fail(res, 404, "not_found", "not found");
+
+        const origin = req.headers.origin;
+        const originOk = typeof origin === "string" && s.allowedOrigins.includes(origin);
+        const cors = originOk ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : { Vary: "Origin" };
+
+        if (req.method === "GET") {
+            const available = s.enabled && !!llm && budget.reserve(worstCase);
+            if (available) budget.release(worstCase);
+            return send(res, 200, { available, v: VERSION }, cors);
+        }
+        if (req.method === "OPTIONS") {
+            if (!originOk) return fail(res, 403, "forbidden", "origin not allowed");
+            return res.writeHead(204, { ...cors, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "600" }).end();
+        }
+        if (req.method !== "POST") return fail(res, 405, "method_not_allowed", "use POST", { Allow: "GET, POST" });
+
+        if (!s.enabled) return fail(res, 503, "disabled", "claude is switched off right now.", cors);
+        if (!llm) return fail(res, 503, "disabled", "claude isn't configured on this server.", cors);
+        if (!originOk || req.headers["sec-fetch-site"] === "cross-site") return fail(res, 403, "forbidden", "origin not allowed");
+        if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return fail(res, 415, "bad_request", "send JSON", cors);
+
+        let body;
+        try {
+            body = JSON.parse(await readBody(req));
+        } catch (e) {
+            if (e.message === "too_large") return fail(res, 413, "bad_request", "request too large", { ...cors, Connection: "close" });
+            return fail(res, 400, "bad_request", "invalid JSON", cors);
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((k) => !["prompt", "version", "feedback"].includes(k)))
+            return fail(res, 400, "bad_request", "expected { prompt, version, feedback? }", cors);
+        const prompt = typeof body.prompt === "string" ? body.prompt.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim() : "";
+        if (!prompt) return fail(res, 400, "bad_request", "prompt is empty", cors);
+        if (prompt.length > s.maxPrompt) return fail(res, 400, "prompt_too_long", `keep it under ${s.maxPrompt} characters.`, cors);
+        const version = body.version;
+        // The current version goes back into the model's context, so it must pass the same checks.
+        if (checkVersion(version).length) return fail(res, 400, "bad_version", "your saved version is invalid. reset it and try again.", cors);
+        const feedback = body.feedback === undefined ? null : typeof body.feedback === "string" ? body.feedback.slice(0, LIMITS.feedback) : false;
+        if (feedback === false) return fail(res, 400, "bad_request", "feedback must be a string", cors);
+
+        // Limits. Per-IP first so one visitor can't use up the global allowance.
+        const ipKey = hash(clientIp(req));
+        const ipHit = perIp.hit(ipKey);
+        if (!ipHit.ok)
+            return fail(res, 429, "rate_limited", ipHit.scope === "day" ? "that's enough restyling for today. come back tomorrow." : `slow down a little. try again in ${ipHit.retryAfter}s.`, {
+                ...cors,
+                "Retry-After": String(ipHit.retryAfter),
+            });
+        const gHit = global.hit("all");
+        if (!gHit.ok) return fail(res, 429, "busy", `lots of people are restyling right now. try again in ${gHit.retryAfter}s.`, { ...cors, "Retry-After": String(gHit.retryAfter) });
+        if (inFlight >= s.maxConcurrent) return fail(res, 429, "busy", "claude is busy. try again in a few seconds.", { ...cors, "Retry-After": "5" });
+        if (!budget.reserve(worstCase)) return fail(res, 503, "budget", "claude has used up today's budget. try again tomorrow.", cors);
+
+        inFlight++;
+        const started = now();
+        res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Accel-Buffering": "no", ...cors });
+        const line = (o) => res.write(JSON.stringify(o) + "\n");
+        let lastChars = 0;
+        try {
+            const result = await runPipeline({
+                llm,
+                prompt,
+                version,
+                feedback,
+                review: s.review,
+                onUsage: (u) => budget.add(u),
+                onStage: (stage, info = {}) => {
+                    // throttle "writing" progress to every ~400 characters
+                    if (stage === "writing" && info.chars !== undefined) {
+                        if (info.chars - lastChars < 400) return;
+                        lastChars = info.chars;
+                    } else if (stage === "writing") lastChars = 0;
+                    line({ type: "stage", stage, chars: info.chars, attempt: info.attempt });
+                },
+            });
+            stats.ok++;
+            log(`claude ok attempts=${result.attempts} bytes=${result.version.css.length + result.version.html.length + result.version.js.length} ms=${now() - started} spent=${budget.status().spentUsd}`);
+            line({ type: "done", version: result.version, note: result.note });
+        } catch (e) {
+            stats.failed++;
+            const code = e instanceof PipelineError ? e.code : "upstream";
+            log(`claude fail code=${code} ms=${now() - started}`);
+            const message =
+                code === "rejected" || code === "refused" ? e.message : code === "upstream_timeout" ? "claude took too long. try again." : "claude is unavailable right now. try again later.";
+            line({ type: "error", error: code, message });
+        } finally {
+            inFlight--;
+            budget.release(worstCase);
+            res.end();
+        }
+    }
+
+    const server = http.createServer((req, res) => {
+        handle(req, res).catch(() => {
+            if (!res.headersSent) fail(res, 500, "internal", "something broke.");
+            else res.end();
+        });
+    });
+    server.requestTimeout = 60_000;
+    server.headersTimeout = 10_000;
+    return { server, budget, stats };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+    const settings = settingsFromEnv();
+    const { server } = createProxy(settings);
+    server.listen(settings.port, () => {
+        const mode = settings.mock ? "mock model" : settings.apiKey ? settings.model : "NO API KEY (requests will get 503)";
+        console.log(`claude proxy on :${settings.port} · ${mode} · origins ${settings.allowedOrigins.join(",")} · budget $${settings.dailyBudgetUsd}/day`);
+    });
+    for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => server.close(() => process.exit(0)));
+}

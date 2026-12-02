@@ -1,4 +1,12 @@
 {
+  "name": "landing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node test/e2e/run.mjs",
+    "dev:proxy": "CLAUDE_MOCK=1 node server/dev.mjs"
+  },
   "dependencies": {
     "autoprefixer": "^10.7.0",
     "minify": "^15.3.1",
