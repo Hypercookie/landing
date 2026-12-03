@@ -25,6 +25,27 @@ Contents:
 10. [Files](#10-files)
 11. [Known limits and open decisions](#11-known-limits-and-open-decisions)
 
+## Page size
+
+The site has to stay below 250 KB for the 512KB Club's Orange Team, and the budget counts **everything**: the HTML, the stylesheet, the fonts the text loads, the images, the page script and the whole wish code, uncompressed, the way the club counts.
+
+| Measured 2026-12-03 | before | now |
+|---|---|---|
+| Default page (browser, uncompressed) | 206.9 kB | 120.6 kB |
+| Page + wish code | 258.8 kB | **152.2 kB** |
+| What one wish downloaded in total (the frame also pulled the extended-Latin fonts and a second copy of the HTML) | ~395 kB | 152.2 kB |
+| Page + wish code, gzip (as served through Cloudflare) | ~130 kB | 84 kB |
+
+How:
+- **Build step** (`npm run build`, `scripts/build.mjs`): `src/` is minified into `dist/`, which the image serves. JS with terser (module mode, top-level mangling), CSS with Tailwind's `--minify` (lightningcss), HTML with html-minifier-next, all through the `minify` package that was already a dependency. No source maps are delivered.
+- **Less CSS**: the typography plugin (15 KB on every page, used only by Impressum and Datenschutz) is replaced by a 1 KB `.legal` style; the 42 timeline year lines are bare `<span>`s styled once in `styles.css`.
+- **Smaller fonts**: same fonts, same characters and weights, without the OpenType features the page never uses (programming ligatures, fractions, alternates) and without hinting: 88.7 → 53.6 kB (`scripts/subset-fonts.sh`, already applied).
+- **The wish frame** inlines only the Latin font files the page already has, not the extended-Latin ones (rarer letters use a system font inside a version).
+
+**The budget is enforced**: `scripts/size.mjs` sums the files the home page loads plus all of `src/magic/`, and fails above **200 kB** (50 kB headroom below the club's line; `SIZE_BUDGET` overrides). It runs at the end of every build, so an image over budget never builds. The e2e suite also measures it in a real browser (page, wish window, one wish) against the same budget.
+
+Cloudflare can add its own scripts on the live site (bot challenge, Web Analytics beacon, email decoding: about 75 KB in November). Those are not part of the build; turn them off in the Cloudflare dashboard to keep the live total equal to the numbers above.
+
 ---
 
 ## 1. What the visitor sees
@@ -42,7 +63,7 @@ Contents:
 
 On phones, the bar uses two rows with short labels.
 
-The default page stays as it was. The feature's JavaScript (`src/magic/*.js`, about 35 KB) is loaded only on first use. The default page gains only the chip and a few hundred bytes of inline head script, so the 512KB Club budget holds.
+The feature's JavaScript (`src/magic/*.js`, about 31 KB minified) is loaded when the wish window first opens, but it counts toward the page's size budget all the same (see [Page size](#page-size)).
 
 **Phones.** Each wish carries the visitor's screen size and whether it is a touch screen. The model is told to build for that device first: everything fits the width, tap targets are at least 40px, games get on-screen controls and swipes as well as keys, and scrolling is never trapped outside a game area. The reviewer rejects results that clearly can't be used on that device, such as a keyboard-only game on a phone. The bar itself has phone-sized tap targets and 16px inputs, so iOS doesn't zoom in on focus.
 
@@ -203,7 +224,7 @@ The browser always calls `/api/magic` on the page's own origin. No frontend conf
 
 There are two pieces.
 
-1. **The static site.** Unchanged: `Dockerfile` (`lipanski/docker-static-website`) serves `src/`, including the new `src/magic/*.js`. The existing `docker-publish.yml` builds it.
+1. **The static site.** `Dockerfile` builds `dist/` in a `node:22-alpine` stage (`scripts/build.mjs`: minify, size budget) and serves it with `lipanski/docker-static-website`, as before. The existing `docker-publish.yml` builds it.
 2. **The proxy.** New: `server/Dockerfile`, built from the repository root:
    ```bash
    docker build -f server/Dockerfile -t ghcr.io/hypercookie/landing-magic-proxy .
@@ -243,7 +264,9 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
   - `llm`: prompt fencing, prompt policies, the streamed size abort, thinking off per model for the retry (with a fake Anthropic client);
   - `sandbox`: CSP and srcdoc order and escaping.
 - **E2E tests** (`test/e2e/run.mjs`):
-  - the default page is untouched and the feature loads lazily;
+  - they run against the built `dist/` (built first; `SITE_DIR=src` tests the sources);
+  - the size budget, measured in the browser: page, wish window and one wish;
+  - the default page is untouched and the feature loads on first use;
   - chip, then the wish window (focus, Esc, focus return), then version in the frame, then reload;
   - typing while the wish window is open or brewing never reaches the terminal (on the page and in the frame); cancel and Esc stop a brewing wish without changing anything;
   - the sandbox escape probe;

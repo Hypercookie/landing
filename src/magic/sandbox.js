@@ -81,14 +81,26 @@ async function text(url) {
     return res.text();
 }
 
+// Does a unicode-range ("U+0-FF, U+2??, U+131") include "A"?
+const latin = (range) =>
+    range.split(",").some((part) => {
+        const [a, b = a] = part.trim().replace(/^U\+/i, "").split("-");
+        return parseInt(a.replace(/\?/g, "0"), 16) <= 0x41 && 0x41 <= parseInt(b.replace(/\?/g, "F"), 16);
+    });
+
 // The pristine page, its CSS (fonts inlined) and script, fetched once from this same server.
 export async function loadAssets(base = document.baseURI) {
     if (assets) return assets;
     const abs = (u) => new URL(u, base).href;
-    const [html, cssRaw, script] = await Promise.all([text(abs(PAGE)), text(abs(CSS)), text(abs(SCRIPT))]);
+    // the page itself from the URL it was loaded from (a cache hit), not a second copy under another name
+    const page = new URL(base);
+    page.search = page.hash = "";
+    const [html, cssRaw, script] = await Promise.all([text(page.pathname.endsWith("/") ? page.href : abs(PAGE)), text(abs(CSS)), text(abs(SCRIPT))]);
 
-    let css = cssRaw;
-    const fontUrls = [...new Set([...cssRaw.matchAll(/url\(\s*["']?(\.?\/?fonts\/[^"')]+\.woff2)["']?\s*\)/g)].map((m) => m[1]))];
+    // Only the Latin font files go into the frame (the ones the page already loaded); the
+    // extended-Latin faces would add about 90 KB per wish. Rarer letters use a system font there.
+    let css = cssRaw.replace(/@font-face\s*{[^}]*}/g, (face) => (latin(face.match(/unicode-range:([^;}]*)/)?.[1] ?? "U+0-10FFFF") ? face : ""));
+    const fontUrls = [...new Set([...css.matchAll(/url\(\s*["']?(\.?\/?fonts\/[^"')]+\.woff2)["']?\s*\)/g)].map((m) => m[1]))];
     const fonts = await Promise.all(fontUrls.map((u) => dataUri(new URL(u, abs(CSS)).href, "font/woff2")));
     fontUrls.forEach((u, i) => (css = css.split(u).join(fonts[i])));
 

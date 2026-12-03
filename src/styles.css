@@ -3,8 +3,8 @@
 @source not "./magic";
 @source not "../server";
 @source not "../test";
+@source not "../scripts";
 @source not "../README.md";
-@plugin "@tailwindcss/typography";
 
 /* Inter + JetBrains Mono, self-hosted (SIL OFL 1.1, see fonts/OFL-*.txt). No requests to third parties. */
 @font-face {
@@ -60,6 +60,60 @@
   --radius-slab: 30%;
 }
 
+/* Impressum and Datenschutz: long text (replaces the typography plugin, which cost 15 KB of CSS
+   on every page). Utilities on the same elements still win (layer order). */
+@layer components {
+  .legal {
+    max-width: 65ch;
+    line-height: 1.75;
+    & :where(h1) {
+      margin: 0 0 0.9em;
+      font-size: 2.25em;
+      font-weight: 600;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+    }
+    & :where(h2) {
+      margin: 2em 0 1em;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      line-height: 1.333;
+      letter-spacing: -0.025em;
+    }
+    & :where(h1 ~ p, h1 ~ ul) {
+      margin: 1.25em 0;
+    }
+    & :where(h1, h2) + * {
+      margin-top: 0;
+    }
+    & :where(ul) {
+      padding-left: 1.625em;
+      list-style: disc;
+    }
+    & :where(li) {
+      margin: 0.5em 0;
+      padding-left: 0.375em;
+    }
+    & :where(li)::marker {
+      color: var(--color-steel);
+    }
+    & :where(h1 ~ *) :where(a) {
+      font-weight: 500;
+      text-decoration: underline var(--color-ember);
+      text-underline-offset: 4px;
+      &:hover {
+        color: var(--color-ember);
+      }
+      @media (prefers-color-scheme: dark) {
+        color: var(--color-ember);
+      }
+    }
+    & :where(strong) {
+      font-weight: 600;
+    }
+  }
+}
+
 /* Timeline filter (script.js): data-show is the pinned kind, data-preview the hovered chip,
    which wins while the pointer is on it. Roles that are both work and study stay in either view. */
 .tl[data-show="work"] li[data-kind="study"],
@@ -72,6 +126,26 @@
 .tl[data-preview="work"] li[data-kind="work"],
 .tl[data-preview="study"] li[data-kind="study"] {
   display: grid;
+}
+
+/* Timeline rows: 84 months on the axis, a year line every 12 (the bare spans in [data-c=bars]) */
+[data-c="bars"] {
+  grid-template-columns: repeat(84, minmax(0, 1fr));
+  & > span:not([data-c]) {
+    grid-row: 1;
+    align-self: stretch;
+    border-left: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent);
+    @media (prefers-color-scheme: dark) {
+      border-color: color-mix(in oklab, var(--color-bone) 10%, transparent);
+    }
+  }
+  & > span:nth-child(1):not([data-c]) { grid-column: 1 / span 12; }
+  & > span:nth-child(2):not([data-c]) { grid-column: 13 / span 12; }
+  & > span:nth-child(3):not([data-c]) { grid-column: 25 / span 12; }
+  & > span:nth-child(4):not([data-c]) { grid-column: 37 / span 12; }
+  & > span:nth-child(5):not([data-c]) { grid-column: 49 / span 12; }
+  & > span:nth-child(6):not([data-c]) { grid-column: 61 / span 12; }
+  & > span:nth-child(7):not([data-c]) { grid-column: 73 / span 12; }
 }
 
 /* Timeline bar for a role that is work and study at once: outlined like study, dotted fill

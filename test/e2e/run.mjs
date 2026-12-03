@@ -2,16 +2,26 @@
 // phone, light and dark. Screenshots go to SHOTS (default: a temp folder; never into the repo).
 //
 //   node test/e2e/run.mjs            SHOTS=/some/dir node test/e2e/run.mjs
+//
+// Runs against the built site (dist/, minified, what the image delivers): it builds it first.
+// SITE_DIR=src tests the sources instead.
 
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { chromium, devices } from "../pw.mjs";
 import { createDevServer } from "../../server/dev.mjs";
 import { settingsFromEnv } from "../../server/magic-proxy.mjs";
 import { createMockLlm } from "../../server/lib/mock.mjs";
 import { CV_TEXT } from "../../server/lib/llm.mjs";
+import { BUDGET } from "../../scripts/size.mjs";
+
+const SITE_DIR = process.env.SITE_DIR || "dist";
+const ROOT = fileURLToPath(new URL(`../../${SITE_DIR}/`, import.meta.url));
+if (SITE_DIR === "dist") execFileSync(process.execPath, [fileURLToPath(new URL("../../scripts/build.mjs", import.meta.url))], { stdio: "inherit" });
 
 const SHOTS = process.env.SHOTS || join(tmpdir(), "magic-e2e");
 mkdirSync(SHOTS, { recursive: true });
@@ -27,6 +37,7 @@ const { server } = createDevServer(
         llm: createMockLlm({ delayMs: 60 }),
         log: () => {},
     },
+    ROOT,
 );
 await new Promise((r) => server.listen(3917, "127.0.0.1", r));
 const BASE = "http://127.0.0.1:3917/";
@@ -123,6 +134,30 @@ await test("default page: chip visible, no bar, no frame, feature not loaded", a
     assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
     await shot(page, "01-default-desktop-light");
     await ctx.close();
+});
+
+await test("size budget: the page plus the wish code, as a browser downloads them, stay under the budget", async () => {
+    for (const opts of [{}, { mobile: true }]) {
+        const ctx = await browser.newContext(opts.mobile ? devices["iPhone 13"] : { viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
+        const page = await ctx.newPage();
+        const sizes = new Map();
+        page.on("response", async (r) => {
+            const u = new URL(r.url());
+            if (u.pathname.startsWith("/api/")) return;
+            sizes.set(u.pathname === "/" ? "/index.html" : u.pathname, (await r.body().catch(() => Buffer.alloc(0))).length);
+        });
+        await page.goto(BASE, { waitUntil: "networkidle" });
+        await openWish(page); // loads the wish code
+        await page.waitForLoadState("networkidle");
+        await firstVersion(page, "pink");
+        await page.waitForTimeout(300);
+        const total = [...sizes.values()].reduce((a, b) => a + b, 0);
+        assert.ok(![...sizes.keys()].some((k) => k.includes("latin-ext")), "a wish doesn't pull the extended-Latin fonts");
+        assert.ok(sizes.has("/magic/magic.js") && sizes.has("/magic/sandbox.js") && [...sizes.keys()].some((k) => k.endsWith(".woff2")), [...sizes.keys()].join(" "));
+        assert.ok(total <= BUDGET, `${total} bytes > budget ${BUDGET}: ${JSON.stringify([...sizes])}`);
+        if (SITE_DIR === "dist") console.log(`     ${opts.mobile ? "phone" : "desktop"}: ${total} bytes in ${sizes.size} files`);
+        await ctx.close();
+    }
 });
 
 await test("chip opens the wish window: modal, focused, ideas, Esc closes and focus goes back", async () => {
@@ -747,7 +782,7 @@ await test("desktop dark: default page and a version", async () => {
 // Availability: no wish UI when the magic is off or unreachable, a message when this visitor is out.
 
 async function otherServer(port, env) {
-    const { server: srv } = createDevServer(settingsFromEnv({ ALLOWED_ORIGINS: `http://127.0.0.1:${port}`, ...env }), { llm: createMockLlm({ delayMs: 20 }), log: () => {} });
+    const { server: srv } = createDevServer(settingsFromEnv({ ALLOWED_ORIGINS: `http://127.0.0.1:${port}`, ...env }), { llm: createMockLlm({ delayMs: 20 }), log: () => {} }, ROOT);
     await new Promise((r) => srv.listen(port, "127.0.0.1", r));
     return srv;
 }

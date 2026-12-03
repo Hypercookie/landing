@@ -6,17 +6,28 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createProxy, settingsFromEnv } from "./magic-proxy.mjs";
 
-const ROOT = fileURLToPath(new URL("../src/", import.meta.url));
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+// SITE_DIR=dist serves the built (minified) site, the way the image delivers it
+const ROOT = fileURLToPath(new URL(`../${process.env.SITE_DIR || "src"}/`, import.meta.url));
+const TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
+};
 
-export function createDevServer(settings, opts) {
+export function createDevServer(settings, opts, root = ROOT) {
     const proxy = createProxy(settings, opts);
     const server = http.createServer(async (req, res) => {
         const path = new URL(req.url, "http://x").pathname;
         if (path.startsWith("/api/magic")) return proxy.server.emit("request", req, res);
         if (path === "/api/rack") return res.writeHead(404).end();
-        const file = normalize(join(ROOT, path.endsWith("/") ? path + "index.html" : path));
-        if (!file.startsWith(ROOT)) return res.writeHead(403).end();
+        const file = normalize(join(root, path.endsWith("/") ? path + "index.html" : path));
+        if (!file.startsWith(root)) return res.writeHead(403).end();
         try {
             const body = await readFile(file);
             res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" }).end(body);

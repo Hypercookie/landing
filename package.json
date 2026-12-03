@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node scripts/build.mjs",
+    "size": "node scripts/size.mjs",
     "test": "node --test test/*.test.mjs",
     "test:e2e": "node test/e2e/run.mjs",
     "dev:proxy": "MAGIC_MOCK=1 node server/dev.mjs"
@@ -15,7 +17,6 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
-    "@tailwindcss/typography": "^0.5.20",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1"
   }
