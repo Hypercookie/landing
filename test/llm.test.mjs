@@ -39,3 +39,15 @@ test("prompts carry the colour scheme and ask for both modes", () => {
     assert.match(AUTHOR_SYSTEM, /prefers-color-scheme: dark/);
     assert.match(REVIEW_SYSTEM, /unreadable .* colour scheme/);
 });
+
+test("reviewer: a CSS-only version keeps the whole CV (the original page renders underneath)", () => {
+    const r = reviewMessage({ prompt: "make the page dark green with a serif font", version: { v: 2, css: "body{background:#0b3d2e;font-family:Georgia,serif}", html: "", js: "" } });
+    assert.match(r, /original page with the full CV renders first/);
+    assert.match(r, /<html appended_after_original_markup>\n\(empty: nothing is added; the original page with the full CV renders unchanged\)/);
+    assert.match(r, /\(empty: no script, so nothing of the original page is removed\)/);
+    assert.match(REVIEW_SYSTEM, /HOW A VERSION RUNS/);
+    assert.match(REVIEW_SYSTEM, /only css \(empty html and js\) keeps every word of the CV/);
+    // a version with markup and a script is shown as is
+    const full = reviewMessage({ prompt: "x", version: { v: 2, css: "", html: "<p>hi</p>", js: "document.title='a'" } });
+    assert.ok(full.includes("<p>hi<\\/p>") && full.includes("document.title='a'") && !full.includes("(empty"));
+});

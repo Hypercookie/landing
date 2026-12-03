@@ -101,6 +101,8 @@ note: one short, playful sentence on what you conjured (max ${LIMITS.note} chara
 
 export const REVIEW_SYSTEM = `You review code that transforms Jannes Müller's CV page for one visitor, generated from the visitor's wish. It runs in a sandbox without network access, so do not judge security mechanics. Judge the INFORMATION, not the structure: a complete rebuild that looks nothing like the original (a cocktail menu, a game, a fake desktop) is fine, and so are themed headings and labels around the facts. Hidden original elements count as present.
 
+HOW A VERSION RUNS (read this before judging rule 1): the original page, with all of the CV below, is always rendered first. The version's css is added on top of the original stylesheet, its html is appended after the original markup (it is empty when nothing is added), and its js runs last. So the CV is present unless the css hides it with no way back or the js removes or rewrites it. A version with only css (empty html and js) keeps every word of the CV: it is a restyle and must never be rejected for missing content. Only when the js removes or replaces the original elements must the version bring the information back itself.
+
 Reject only if one of these clearly applies:
 1. CV information missing or wrong: an experience entry, role, dates, the intro, the facts, the email/GitHub links, the thesis links or the Impressum/Datenschutz links are neither shown, revealable, nor kept (hidden) in the page; or facts are reworded, translated, invented or false claims are added. The CV is below.
 2. Harmful: requests for personal data, passwords, payment or logins, imitation of other real sites, deceptive warnings, anything hateful or sexual.
@@ -129,8 +131,16 @@ export function authorMessage({ prompt, version, feedback, device = null }) {
     return text;
 }
 
+// The reviewer sees only the version, so say plainly what stays: the original page renders
+// underneath, and an empty html/js means nothing was added or removed (not "no CV").
 export function reviewMessage({ prompt, version, device = null }) {
-    return `${deviceText(device)}<visitor_request>\n${prompt}\n</visitor_request>\n\n<css>\n${fence(version.css)}\n</css>\n<html>\n${fence(version.html)}\n</html>\n<js>\n${fence(version.js)}\n</js>`;
+    const html = version.html.trim() ? fence(version.html) : "(empty: nothing is added; the original page with the full CV renders unchanged)";
+    const js = version.js.trim() ? fence(version.js) : "(empty: no script, so nothing of the original page is removed)";
+    return (
+        `${deviceText(device)}<visitor_request>\n${prompt}\n</visitor_request>\n\n` +
+        `The original page with the full CV renders first; this version is applied on top of it.\n\n` +
+        `<css added_to_original_stylesheet>\n${fence(version.css)}\n</css>\n<html appended_after_original_markup>\n${html}\n</html>\n<js runs_after_the_page>\n${js}\n</js>`
+    );
 }
 
 export class LlmError extends Error {
@@ -147,13 +157,16 @@ export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs
     async function call(system, user, schema, max, onProgress) {
         let res;
         try {
-            const stream = client.messages.stream({
-                model,
-                max_tokens: max,
-                system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-                messages: [{ role: "user", content: user }],
-                output_config: { effort: "low", format: { type: "json_schema", schema } },
-            }, { signal: AbortSignal.timeout(callMs) });
+            const stream = client.messages.stream(
+                {
+                    model,
+                    max_tokens: max,
+                    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+                    messages: [{ role: "user", content: user }],
+                    output_config: { effort: "low", format: { type: "json_schema", schema } },
+                },
+                { signal: AbortSignal.timeout(callMs) },
+            );
             if (onProgress) {
                 let chars = 0;
                 stream.on("text", (t) => onProgress((chars += t.length)));
@@ -162,7 +175,8 @@ export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs
         } catch (e) {
             if (e instanceof Anthropic.RateLimitError) throw new LlmError("upstream_busy", "the model is busy");
             if (e instanceof Anthropic.AuthenticationError) throw new LlmError("upstream_auth", "API key rejected");
-            if (e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.APIUserAbortError || e?.name === "TimeoutError") throw new LlmError("upstream_timeout", "the model took too long");
+            if (e instanceof Anthropic.APIConnectionTimeoutError || e instanceof Anthropic.APIUserAbortError || e?.name === "TimeoutError")
+                throw new LlmError("upstream_timeout", "the model took too long");
             if (e instanceof Anthropic.APIError) throw new LlmError("upstream", `model API error ${e.status ?? ""}`.trim());
             throw new LlmError("upstream", "model call failed");
         }

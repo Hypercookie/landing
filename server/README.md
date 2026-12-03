@@ -21,7 +21,7 @@ The Anthropic API key lives only in this service's environment. It never appears
 5. **One retry** follows if step 3 or 4 fails, with the problems as feedback. A second failure returns an error.
 6. **The response streams as NDJSON**: `{"type":"stage",...}` lines, then one `{"type":"done","version":...,"note":...}` or `{"type":"error",...}` line.
 
-Prompts are never logged. Visitor IPs are kept only as a salted hash, and the salt rotates daily.
+Prompts are never logged. Visitor IPs are kept only as a salted hash, and the salt rotates daily. When an attempt is rejected, the log has a `magic retry reason="…"` line and the final `magic fail code=rejected` line carries the last reason (the reviewer's issue or the sandbox rule), with the wish itself and anything in quotes blanked out.
 
 ## Run locally
 

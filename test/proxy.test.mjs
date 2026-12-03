@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createProxy, settingsFromEnv } from "../server/magic-proxy.mjs";
+import { createProxy, settingsFromEnv, reason } from "../server/magic-proxy.mjs";
 import { createMockLlm } from "../server/lib/mock.mjs";
 import { emptyVersion } from "../src/magic/guard.js";
 
@@ -202,4 +202,35 @@ test("prompts are never logged", async () => {
     } finally {
         await p.close();
     }
+});
+
+test("a CSS-only first wish passes review and comes back as a version", async () => {
+    const p = await start();
+    try {
+        const out = await lines(
+            await post(p.url, { prompt: "make the page dark green with a serif font", version: emptyVersion(), device: { w: 1440, h: 900, touch: false, mobile: false, dark: false } }),
+        );
+        const done = out.find((l) => l.type === "done");
+        assert.ok(done, JSON.stringify(out));
+        assert.ok(done.version.css && !done.version.html && !done.version.js, "css only");
+    } finally {
+        await p.close();
+    }
+});
+
+test("reject reasons are logged for the operator, without the visitor's words", async () => {
+    const logged = [];
+    const p = await start({}, { log: (m) => logged.push(m) });
+    try {
+        const out = await lines(await post(p.url, { prompt: "secret-wish-456 reviewer-reject", version: emptyVersion() }));
+        assert.equal(out.at(-1).error, "rejected");
+        const text = logged.join("\n");
+        assert.match(text, /magic retry reason="Mock reviewer rejects on purpose\."/);
+        assert.match(text, /magic fail code=rejected .* reason="Mock reviewer rejects on purpose\."/);
+        assert.ok(!text.includes("secret-wish-456"));
+    } finally {
+        await p.close();
+    }
+    assert.equal(reason('Text "make it pink" is wrong', "make it pink"), JSON.stringify("Text […] is wrong"));
+    assert.equal(reason("the wish make it pink removes the CV", "make it pink"), JSON.stringify("the wish [wish] removes the CV"));
 });

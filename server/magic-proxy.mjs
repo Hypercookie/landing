@@ -27,7 +27,10 @@ export function settingsFromEnv(env = process.env) {
         model: env.MAGIC_MODEL || "claude-haiku-5-5",
         review: env.MAGIC_REVIEW !== "0",
         maxOutputTokens: num(env.MAGIC_MAX_OUTPUT_TOKENS, 12000),
-        allowedOrigins: (env.ALLOWED_ORIGINS || "https://mlrjs.de").split(",").map((s) => s.trim()).filter(Boolean),
+        allowedOrigins: (env.ALLOWED_ORIGINS || "https://mlrjs.de")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
         trustProxy: env.TRUST_PROXY || "none", // none | cloudflare | xff
         maxPrompt: num(env.MAX_PROMPT_CHARS, LIMITS.prompt),
         maxConcurrent: num(env.MAX_CONCURRENT, 4),
@@ -44,6 +47,19 @@ export function settingsFromEnv(env = process.env) {
 }
 
 const MAX_BODY = 64 * 1024;
+
+// Why the pipeline rejected an attempt (the reviewer's issue or a sandbox rule), for the operator's
+// log. The visitor's input is never logged (Datenschutzerklärung): the wish itself and anything in
+// quotes is blanked, since a reviewer may quote the wish.
+export function reason(text, prompt = "") {
+    let r = String(text ?? "")
+        .replace(/\s+/g, " ")
+        .slice(0, 300);
+    const p = String(prompt).trim();
+    if (p) r = r.split(p).join("[wish]");
+    r = r.replace(/"[^"]*"|“[^”]*”|'[^']{3,}'/g, "[…]");
+    return JSON.stringify(r);
+}
 
 export function createProxy(settings, { llm, now = Date.now, log = (m) => console.log(m) } = {}) {
     const s = settings;
@@ -174,16 +190,20 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
                         if (info.chars - lastChars < 400) return;
                         lastChars = info.chars;
                     } else if (stage === "writing") lastChars = 0;
+                    // why an attempt failed (reviewer issue or sandbox rule), for the operator; never sent to the browser
+                    if (stage === "retrying") log(`magic retry reason=${reason(info.reason, prompt)}`);
                     line({ type: "stage", stage, chars: info.chars, attempt: info.attempt });
                 },
             });
             stats.ok++;
-            log(`magic ok attempts=${result.attempts} bytes=${result.version.css.length + result.version.html.length + result.version.js.length} ms=${now() - started} spent=${budget.status().spentUsd}`);
+            log(
+                `magic ok attempts=${result.attempts} bytes=${result.version.css.length + result.version.html.length + result.version.js.length} ms=${now() - started} spent=${budget.status().spentUsd}`,
+            );
             line({ type: "done", version: result.version, note: result.note });
         } catch (e) {
             stats.failed++;
             const code = e instanceof PipelineError ? e.code : "upstream";
-            log(`magic fail code=${code} ms=${now() - started}`);
+            log(`magic fail code=${code} ms=${now() - started}${e?.detail ? ` reason=${reason(e.detail, prompt)}` : ""}`);
             const message =
                 code === "rejected" || code === "refused" ? e.message : code === "upstream_timeout" ? "the spell took too long. try again." : "the magic is unavailable right now. try again later.";
             line({ type: "error", error: code, message });
