@@ -159,10 +159,12 @@ export class LlmError extends Error {
 // too: 400 tokens cut real reviews off (every version with markup was then "rejected").
 export const REVIEW_MAX_TOKENS = 2000;
 
-export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs = 60000, callMs = 70000 }) {
+// retryModel: the author model for the second attempt (defaults to `model`). The reviewer always
+// uses `model`.
+export function createAnthropicLlm({ apiKey, model, retryModel = model, maxTokens = 12000, timeoutMs = 60000, callMs = 70000 }) {
     const client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1 });
 
-    async function call(system, user, schema, max, onProgress) {
+    async function call(model, system, user, schema, max, onProgress) {
         let res;
         try {
             const stream = client.messages.stream(
@@ -189,7 +191,9 @@ export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs
             throw new LlmError("upstream", "model call failed");
         }
         const usage = {
-            input: (res.usage?.input_tokens ?? 0) + (res.usage?.cache_creation_input_tokens ?? 0),
+            model,
+            input: res.usage?.input_tokens ?? 0,
+            written: res.usage?.cache_creation_input_tokens ?? 0,
             cached: res.usage?.cache_read_input_tokens ?? 0,
             output: res.usage?.output_tokens ?? 0,
         };
@@ -207,7 +211,7 @@ export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs
     }
 
     return {
-        author: (input, onProgress) => call(AUTHOR_SYSTEM, authorMessage(input), OUTPUT_SCHEMA, maxTokens, onProgress),
-        review: (input) => call(REVIEW_SYSTEM, reviewMessage(input), REVIEW_SCHEMA, REVIEW_MAX_TOKENS),
+        author: (input, onProgress) => call(input.attempt > 1 ? retryModel : model, AUTHOR_SYSTEM, authorMessage(input), OUTPUT_SCHEMA, maxTokens, onProgress),
+        review: (input) => call(model, REVIEW_SYSTEM, reviewMessage(input), REVIEW_SCHEMA, REVIEW_MAX_TOKENS),
     };
 }

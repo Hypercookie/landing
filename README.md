@@ -150,7 +150,8 @@ All of these are enforced in the proxy, in this order:
 
 - a typical wish costs about $0.002 to $0.004;
 - the worst case (two author and four reviewer calls at full size) is about $0.03;
-- the defaults cap one IP at about $0.85 a day and everyone together at $1 a day.
+- the defaults cap one IP at about $0.85 a day and everyone together at $1 a day;
+- with `MAGIC_RETRY_MODEL=claude-sonnet-5-5`, first tries cost the same, a retried wish about $0.06 to $0.10, and the worst case reserved per request rises to about $0.20.
 
 On top of this, set a monthly spend limit on a dedicated Anthropic workspace. That cap holds even if the proxy has a bug.
 
@@ -183,7 +184,8 @@ The ones that matter:
 | `ANTHROPIC_API_KEY` | none | **Secret.** Without it, POST answers 503 and the first wish gets "the magic isn't set up on this server". |
 | `MAGIC_ENABLED` | `1` | Kill switch. |
 | `MAGIC_MOCK` | off | `1` uses the mock model, which needs no key. Handy for a preview environment. |
-| `MAGIC_MODEL` | `claude-haiku-5-5` | If you change it, update the `PRICE_*` variables. |
+| `MAGIC_MODEL` | `claude-haiku-5-5` | Prices for Haiku, Sonnet and Opus 5.5 are built in; other models need the `PRICE_*` variables. |
+| `MAGIC_RETRY_MODEL` | same as `MAGIC_MODEL` | Author model for the second attempt only (e.g. `claude-sonnet-5-5`). See `server/README.md` for the cost projection. |
 | `ALLOWED_ORIGINS` | `https://mlrjs.de` | Add the preview host, e.g. `https://preview.mlrjs.de`. |
 | `TRUST_PROXY` | `none` | Set `cloudflare` behind Cloudflare. Otherwise every visitor shares one IP for rate limiting. |
 | `DAILY_BUDGET_USD` | `1` | |

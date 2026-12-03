@@ -53,3 +53,11 @@ test("ip hasher: stable within a day, unlinkable across days, no raw IP", () => 
     t += 24 * 3600_000;
     assert.notEqual(h("203.0.113.7"), a);
 });
+
+test("budget: per-model prices and cache writes at 1.25x input", () => {
+    const b = new Budget({ dailyUsd: 1, pricePerMTok: { input: 0.1, cached: 0.01, output: 0.5 }, prices: { big: { input: 2, cached: 0.1, output: 10 } } });
+    assert.equal(b.cost({ input: 1e6 }), 0.1);
+    assert.equal(b.cost({ model: "big", input: 1e6 }), 2);
+    assert.equal(b.cost({ model: "big", written: 1e6 }), 2.5);
+    assert.equal(b.cost({ model: "other", output: 1e6 }), 0.5, "unknown models fall back to the default price");
+});

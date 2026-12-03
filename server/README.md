@@ -39,7 +39,8 @@ node test/e2e/run.mjs                                     # browser tests (Playw
 |---|---|---|
 | `ANTHROPIC_API_KEY` | none | Required for the real model. Without it, POST answers 503. |
 | `MAGIC_ENABLED` | `1` | `0` is the kill switch: the first wish gets "the magic is switched off right now". |
-| `MAGIC_MODEL` | `claude-haiku-5-5` | |
+| `MAGIC_MODEL` | `claude-haiku-5-5` | Author (first attempt) and reviewer. |
+| `MAGIC_RETRY_MODEL` | same as `MAGIC_MODEL` | Author model for the second attempt, after a rejection. E.g. `claude-sonnet-5-5`: the first try stays cheap, the hard cases get a stronger model. |
 | `MAGIC_REVIEW` | `1` | `0` skips the reviewer call. This is cheaper but not recommended. |
 | `MAGIC_MAX_OUTPUT_TOKENS` | `12000` | Caps the author's output tokens. |
 | `MAGIC_MOCK` | off | `1` uses the keyword mock model, for demos and tests. |
@@ -49,9 +50,20 @@ node test/e2e/run.mjs                                     # browser tests (Playw
 | `RATE_GLOBAL_PER_MIN` / `RATE_GLOBAL_PER_DAY` | `30` / `600` | |
 | `MAX_CONCURRENT` | `4` | |
 | `DAILY_BUDGET_USD` | `1` | Counted from real token usage. Resets at 00:00 UTC. |
-| `PRICE_INPUT_PER_MTOK` / `PRICE_CACHED_PER_MTOK` / `PRICE_OUTPUT_PER_MTOK` | `0.1` / `0.01` / `0.5` | Prices in USD per million tokens. Update them if you change the model. |
+| `PRICE_INPUT_PER_MTOK` / `PRICE_CACHED_PER_MTOK` / `PRICE_OUTPUT_PER_MTOK` | from the model | Prices in USD per million tokens for `MAGIC_MODEL`. Built in for `claude-haiku-5-5` (0.1 / 0.01 / 0.5), `claude-sonnet-5-5` (2 / 0.1 / 10) and `claude-opus-5-5` (4 / 0.2 / 20); set them for any other model. |
+| `RETRY_PRICE_INPUT_PER_MTOK` / `RETRY_PRICE_CACHED_PER_MTOK` / `RETRY_PRICE_OUTPUT_PER_MTOK` | from the model | The same for `MAGIC_RETRY_MODEL`. An unknown retry model without these refuses to start, so the spend cap stays right. |
 
 A typical request costs about $0.002 to $0.004: one author call and one review. The worst case, with a retry and re-asked reviews, is about $0.03. With the defaults, one IP can spend at most about $0.85 a day and everyone together at most $1.
+
+Every call is charged at its own model's price (cache writes at 1.25x input), and the spend cap reserves each request's worst case before it starts. With `MAGIC_RETRY_MODEL=claude-sonnet-5-5`:
+
+| | Haiku only (default) | Sonnet retry |
+|---|---|---|
+| Wish that passes on the first try | ~$0.003 | ~$0.003 (unchanged) |
+| Wish that needs the retry | ~$0.01 | ~$0.06 to $0.10 (the Sonnet author call is ~20x a Haiku one) |
+| Worst case reserved per request | ~$0.03 | ~$0.20 |
+
+So the $1 daily cap covers roughly 10 to 15 retried wishes a day with Sonnet, on top of the first tries; raise `DAILY_BUDGET_USD` if that's too few. The log line `magic ok attempts=2` counts how often the retry runs.
 
 ## Deploy (k3s)
 

@@ -247,3 +247,43 @@ test("a reviewer that keeps getting cut off: the visitor sees a hiccup, the log 
         await p.close();
     }
 });
+
+test("retry model: off by default, configurable, priced per model, unknown models need prices", () => {
+    const d = settingsFromEnv({});
+    assert.equal(d.retryModel, "claude-haiku-5-5");
+    assert.deepEqual(d.retryPrice, d.price);
+    const s = settingsFromEnv({ MAGIC_RETRY_MODEL: "claude-sonnet-5-5" });
+    assert.equal(s.model, "claude-haiku-5-5");
+    assert.equal(s.retryModel, "claude-sonnet-5-5");
+    assert.deepEqual(s.retryPrice, { input: 2, cached: 0.1, output: 10 });
+    assert.deepEqual(s.price, { input: 0.1, cached: 0.01, output: 0.5 }, "the first attempt stays on the cheap model");
+    assert.equal(settingsFromEnv({ MAGIC_RETRY_MODEL: "claude-sonnet-5-5", RETRY_PRICE_OUTPUT_PER_MTOK: "12" }).retryPrice.output, 12);
+    assert.throws(() => settingsFromEnv({ MAGIC_RETRY_MODEL: "claude-unknown" }), /RETRY_PRICE_INPUT_PER_MTOK/);
+    // an unknown main model keeps the old behaviour (Haiku prices unless PRICE_* is set)
+    assert.deepEqual(settingsFromEnv({ MAGIC_MODEL: "claude-custom" }).retryPrice, { input: 0.1, cached: 0.01, output: 0.5 });
+});
+
+test("spend accounting charges each call at its own model's price", async () => {
+    const usage = (model) => ({ model, input: 1000, written: 0, cached: 0, output: 1000 });
+    let attempt2 = null;
+    const llm = {
+        author: async (input) => {
+            if (input.attempt === 2) attempt2 = input;
+            return input.attempt === 1
+                ? { data: { note: "a", css: "body{color:red}", html: "", js: "" }, usage: usage("claude-haiku-5-5") }
+                : { data: { note: "b", css: "body{color:blue}", html: "", js: "" }, usage: usage("claude-sonnet-5-5") };
+        },
+        review: async (input) => ({ data: input.version.css.includes("red") ? { ok: false, issue: "try blue" } : { ok: true, issue: "" }, usage: usage("claude-haiku-5-5") }),
+    };
+    const p = await start({ MAGIC_RETRY_MODEL: "claude-sonnet-5-5" }, { llm });
+    try {
+        const out = await lines(await post(p.url, { prompt: "pink", version: emptyVersion() }));
+        assert.equal(out.at(-1).type, "done");
+        assert.ok(attempt2, "the pipeline tells the author which attempt it is");
+        // 3 haiku calls (author, review, review) + 1 sonnet call: 3 * 0.0006 + 0.012
+        const spent = p.budget.status().spentUsd;
+        assert.ok(Math.abs(spent - 0.0138) < 0.0001, `spent ${spent}`);
+    } finally {
+        await p.close();
+    }
+});

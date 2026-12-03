@@ -46,10 +46,11 @@ export class RateLimiter {
 }
 
 // Daily spend in USD from token usage. reserve() before a request with its worst case, settle()
-// after with what it really cost.
+// after with what it really cost. Each usage may name its model: `prices` holds per-model prices
+// (e.g. a pricier retry model), anything else is charged at `pricePerMTok`.
 export class Budget {
-    constructor({ dailyUsd, pricePerMTok, now = Date.now }) {
-        Object.assign(this, { dailyUsd, price: pricePerMTok, now });
+    constructor({ dailyUsd, pricePerMTok, prices = {}, now = Date.now }) {
+        Object.assign(this, { dailyUsd, price: pricePerMTok, prices, now });
         this.day = Math.floor(now() / DAY);
         this.spent = 0;
         this.reserved = 0;
@@ -60,8 +61,10 @@ export class Budget {
         if (d !== this.day) Object.assign(this, { day: d, spent: 0, reserved: 0 });
     }
 
-    cost({ input = 0, cached = 0, output = 0 }) {
-        return (input * this.price.input + cached * this.price.cached + output * this.price.output) / 1e6;
+    // written: prompt-cache writes, billed at 1.25x the input price (5-minute cache)
+    cost({ model, input = 0, written = 0, cached = 0, output = 0 }) {
+        const p = (model && this.prices[model]) || this.price;
+        return ((input + 1.25 * written) * p.input + cached * p.cached + output * p.output) / 1e6;
     }
 
     reserve(usd) {

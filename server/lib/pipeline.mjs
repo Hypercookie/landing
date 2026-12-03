@@ -32,7 +32,7 @@ export async function runPipeline({ llm, prompt, version, feedback = null, devic
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         if (attempt > 1) onStage("retrying", { reason: last });
         onStage("writing", { attempt });
-        const res = await guarded(() => llm.author({ prompt, version, feedback, device }, (chars) => onStage("writing", { attempt, chars })), onUsage);
+        const res = await guarded(() => llm.author({ prompt, version, feedback, device, attempt }, (chars) => onStage("writing", { attempt, chars })), onUsage);
         const d = res.data ?? {};
         const next = { v: VERSION, css: str(d.css), html: unescapeTags(str(d.html)), js: str(d.js) };
         const note = cleanNote(d.note);

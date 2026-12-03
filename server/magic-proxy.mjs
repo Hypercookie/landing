@@ -19,12 +19,14 @@ import { createMockLlm } from "./lib/mock.mjs";
 const num = (v, d) => (v === undefined || v === "" || Number.isNaN(Number(v)) ? d : Number(v));
 
 export function settingsFromEnv(env = process.env) {
-    return {
+    const s = {
         port: num(env.PORT, 8080),
         enabled: env.MAGIC_ENABLED !== "0" && env.MAGIC_ENABLED !== "false",
         mock: env.MAGIC_MOCK === "1",
         apiKey: env.ANTHROPIC_API_KEY ?? "",
         model: env.MAGIC_MODEL || "claude-haiku-5-5",
+        // the author model for the second attempt (a retry after a rejection); same as model unless set
+        retryModel: env.MAGIC_RETRY_MODEL || env.MAGIC_MODEL || "claude-haiku-5-5",
         review: env.MAGIC_REVIEW !== "0",
         maxOutputTokens: num(env.MAGIC_MAX_OUTPUT_TOKENS, 12000),
         allowedOrigins: (env.ALLOWED_ORIGINS || "https://mlrjs.de")
@@ -41,9 +43,33 @@ export function settingsFromEnv(env = process.env) {
             globalDay: num(env.RATE_GLOBAL_PER_DAY, 600),
         },
         dailyBudgetUsd: num(env.DAILY_BUDGET_USD, 1),
-        // USD per million tokens; defaults are Claude Haiku 5.5 (prompts <= 100K tokens).
-        price: { input: num(env.PRICE_INPUT_PER_MTOK, 0.1), cached: num(env.PRICE_CACHED_PER_MTOK, 0.01), output: num(env.PRICE_OUTPUT_PER_MTOK, 0.5) },
+        // USD per million tokens: from the table below for known models, PRICE_* / RETRY_PRICE_* override.
+        price: priceFor(env.MAGIC_MODEL || "claude-haiku-5-5", env, "PRICE_", PRICES["claude-haiku-5-5"]),
+        retryPrice: null,
     };
+    s.retryPrice = env.MAGIC_RETRY_MODEL && env.MAGIC_RETRY_MODEL !== s.model ? priceFor(s.retryModel, env, "RETRY_PRICE_", null) : s.price;
+    return s;
+}
+
+// List prices in USD per million tokens (prompts <= 100K tokens for Haiku). Cache writes are
+// charged at 1.25x input (see Budget).
+export const PRICES = {
+    "claude-haiku-5-5": { input: 0.1, cached: 0.01, output: 0.5 },
+    "claude-sonnet-5-5": { input: 2, cached: 0.1, output: 10 },
+    "claude-opus-5-5": { input: 4, cached: 0.2, output: 20 },
+};
+
+function priceFor(model, env, prefix, fallback) {
+    const known = PRICES[model] ?? fallback;
+    const price = {
+        input: num(env[`${prefix}INPUT_PER_MTOK`], known?.input ?? NaN),
+        cached: num(env[`${prefix}CACHED_PER_MTOK`], known?.cached ?? NaN),
+        output: num(env[`${prefix}OUTPUT_PER_MTOK`], known?.output ?? NaN),
+    };
+    // An unknown model without prices would make the spend cap meaningless: refuse to start.
+    if (![price.input, price.cached, price.output].every(Number.isFinite))
+        throw new Error(`no prices for ${model}: set ${prefix}INPUT_PER_MTOK, ${prefix}CACHED_PER_MTOK and ${prefix}OUTPUT_PER_MTOK`);
+    return price;
 }
 
 const MAX_BODY = 64 * 1024;
@@ -65,14 +91,17 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
     const s = settings;
     if (!llm) {
         if (s.mock) llm = createMockLlm();
-        else if (s.apiKey) llm = createAnthropicLlm({ apiKey: s.apiKey, model: s.model, maxTokens: s.maxOutputTokens });
+        else if (s.apiKey) llm = createAnthropicLlm({ apiKey: s.apiKey, model: s.model, retryModel: s.retryModel, maxTokens: s.maxOutputTokens });
     }
     const perIp = new RateLimiter({ perMinute: s.rate.ipMinute, perDay: s.rate.ipDay, now });
     const global = new RateLimiter({ perMinute: s.rate.globalMinute, perDay: s.rate.globalDay, now });
-    const budget = new Budget({ dailyUsd: s.dailyBudgetUsd, pricePerMTok: s.price, now });
+    const budget = new Budget({ dailyUsd: s.dailyBudgetUsd, pricePerMTok: s.price, prices: { [s.retryModel]: s.retryPrice, [s.model]: s.price }, now });
     const hash = ipHasher(now);
     // Worst case for one request: two author calls, each reviewed up to twice (a cut-off review is asked again).
-    const worstCase = budget.cost({ input: 2 * 22000 + 4 * 18000, output: 2 * s.maxOutputTokens + 4 * REVIEW_MAX_TOKENS });
+    // Prompts counted as cache writes (the dearer case); the retry author call at the retry model's price.
+    const worstCase =
+        budget.cost({ model: s.model, written: 22000 + 4 * 18000, output: s.maxOutputTokens + 4 * REVIEW_MAX_TOKENS }) +
+        budget.cost({ model: s.retryModel, written: 22000, output: s.maxOutputTokens });
     let inFlight = 0;
     const stats = { ok: 0, failed: 0 };
 
@@ -233,7 +262,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const settings = settingsFromEnv();
     const { server } = createProxy(settings);
     server.listen(settings.port, () => {
-        const mode = settings.mock ? "mock model" : settings.apiKey ? settings.model : "NO API KEY (requests will get 503)";
+        const mode = settings.mock
+            ? "mock model"
+            : settings.apiKey
+              ? settings.model + (settings.retryModel !== settings.model ? ` (retry: ${settings.retryModel})` : "")
+              : "NO API KEY (requests will get 503)";
         console.log(`magic proxy on :${settings.port} · ${mode} · origins ${settings.allowedOrigins.join(",")} · budget $${settings.dailyBudgetUsd}/day`);
     });
     for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => server.close(() => process.exit(0)));
