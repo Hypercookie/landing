@@ -580,6 +580,40 @@ await test("phone: one-row bar with big tap targets, wish window is a bottom she
     await ctx.close();
 });
 
+// iOS Safari scrolls the page even with overflow:hidden on html/body (a swipe on a game is enough).
+// The bar must stay in the visible viewport and tappable whatever the page underneath does.
+await test("phone: after a game wish the bar stays visible and tappable, even if the page scrolls", async () => {
+    const { ctx, page } = await open({ mobile: true });
+    await firstVersion(page, "render this as a snake game");
+    await sandboxFrame(page).waitForSelector("#sg-c");
+    // what iOS does on a swipe: scroll the document under the fixed frame
+    await page.evaluate(() => {
+        window.scrollTo(0, 5000);
+        document.scrollingElement.scrollTop = 5000;
+        document.body.scrollTop = 5000;
+    });
+    await page.mouse.wheel(0, 3000);
+    await page.waitForTimeout(300);
+    const inView = async () => {
+        const b = await bar(page).locator(".reset").boundingBox();
+        const vv = await page.evaluate(() => ({ top: visualViewport.offsetTop, h: visualViewport.height, w: visualViewport.width }));
+        return b && b.y >= vv.top - 1 && b.y + b.height <= vv.top + vv.h + 1 && b.x >= 0 && b.x + b.width <= vv.w + 1 && b.height >= 36;
+    };
+    assert.ok(await inView(), "the bar's reset button is inside the visible viewport and a real tap target");
+    const box = await bar(page).boundingBox();
+    assert.ok(box.y >= -1 && box.y <= 1, `the bar sits at the top (${box.y})`);
+    const top = await page.evaluate(() => document.querySelector("iframe").getBoundingClientRect().top);
+    assert.ok(Math.abs(top - box.height) <= 1, "the frame starts right under the bar");
+    await shot(page, "19-snake-phone-scrolled-bar-visible");
+    await bar(page).locator(".reset").tap();
+    await page.waitForFunction(() => !document.querySelector("iframe"));
+    assert.match(await barText(page, ".count"), /original look/);
+    // with only the bar left, it must not cover the top of the page
+    const head = await page.evaluate(() => document.querySelector("body > header").getBoundingClientRect().top);
+    assert.ok(head >= (await bar(page).boundingBox()).height - 1, `the page starts under the bar (${head})`);
+    await ctx.close();
+});
+
 await test("desktop: the snake game works with the keyboard too", async () => {
     const { ctx, page } = await open();
     const bodies = [];

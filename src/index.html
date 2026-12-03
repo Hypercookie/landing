@@ -19,6 +19,13 @@
       html[data-magic="on"],
       html[data-magic="on"] body {
         overflow: hidden;
+        overscroll-behavior: none;
+      }
+      /* iOS scrolls the page even with overflow: hidden; pinning the body keeps the page (and with
+         it the fixed bar and frame) still */
+      html[data-magic="on"] body {
+        position: fixed;
+        inset: 0;
       }
     </style>
     <script>

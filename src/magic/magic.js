@@ -144,6 +144,7 @@ async function show() {
     if (isEmpty(v)) {
         frame?.remove();
         frame = null;
+        placeBar();
         store.set(BOOT, null);
         setMode(bar ? "bar" : null);
         return;
@@ -172,7 +173,20 @@ async function show() {
     setMode("on");
 }
 
+// The bar is fixed to the top of the visible viewport: when a phone browser zooms or pans (keyboard,
+// pinch), it is moved along with visualViewport, so it never ends up off screen. With only the bar
+// (no frame), the page gets room for it at the top.
+function placeBar() {
+    if (!bar) return;
+    const vv = window.visualViewport;
+    bar.style.transform = vv && (vv.offsetTop || vv.offsetLeft || vv.scale !== 1) ? `translate(${vv.offsetLeft}px,${vv.offsetTop}px) scale(${1 / vv.scale})` : "";
+    document.body.style.paddingTop = frame ? "" : `${Math.ceil(bar.getBoundingClientRect().height / (vv?.scale || 1))}px`;
+}
+window.visualViewport?.addEventListener("resize", placeBar);
+window.visualViewport?.addEventListener("scroll", placeBar);
+
 function placeFrame() {
+    placeBar();
     if (!frame || !bar) return;
     const h = Math.ceil(bar.getBoundingClientRect().height);
     frame.style.top = `${h}px`;
@@ -242,7 +256,7 @@ function onCheck(missing) {
 // shows state and buttons: wishes are typed in the wish window below, never in the bar.
 
 const BAR_CSS = `
-:host{all:initial;position:sticky;top:0;z-index:2147483000;display:block}
+:host{all:initial;position:fixed;top:0;left:0;right:0;z-index:2147483000;display:block;transform-origin:0 0}
 *{box-sizing:border-box}
 .bar{background:#ff5a1f;color:#0b0d12;font:500 12px/1.4 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;padding:6px 16px;text-align:left}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;max-width:1152px;margin:0 auto}
@@ -270,6 +284,7 @@ function renderBar() {
     if (!needed) {
         bar?.remove();
         bar = null;
+        document.body.style.paddingTop = "";
         return;
     }
     if (!bar) {

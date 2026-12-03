@@ -245,6 +245,7 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
   - link routing;
   - undo, redo, reset (undoable) and compare;
   - malicious output rejected; the reviewer rejects a CV removal;
+  - phone: after a game wish the bar stays inside the visible viewport and tappable even when the page underneath is scrolled (what iOS Safari does on a swipe), and with only the bar left it doesn't cover the page;
   - a hostile version (full-screen layer at the top z-index, `pointer-events:none`, page removed, keys swallowed, focus stealing, link and wish-window floods) can't break the bar or the wish window;
   - the missing-CV auto fix;
   - the frame's terminal opens the wish window, prefilled, never cast;
