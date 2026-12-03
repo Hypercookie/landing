@@ -10,6 +10,6 @@ COPY server/ ./server/
 COPY src/magic/guard.js ./src/magic/guard.js
 RUN printf '{"type":"module"}\n' > package.json && rm -f server/dev.mjs
 USER node
-EXPOSE 8080
+EXPOSE 8080 9464
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
 CMD ["node", "server/magic-proxy.mjs"]

@@ -31,7 +31,7 @@ Contents:
 
 1. **Entry point.** A chip above the hero terminal says "✦ Don't like this page? Make a wish →" ("Restyle this page with a wish" on phones). Typing `magic` (or `wish`, `restyle`) in the terminal does the same; `magic make it pink` opens the window with the text filled in, but never casts it by itself.
 2. **The wish window.** The one place a wish is typed: a modal dialog ("✦ Make a wish"), a centred card on wide screens and a bottom sheet on phones. It has a text field, five idea chips, the fine print (the text goes to an AI service through this site's server) and **cast ✦**. Enter casts, Shift+Enter adds a line. While it is open, everything behind it (the page, the hero terminal, the visitor's version in the frame) is inert, so no keystroke can land anywhere else. Esc, × or a click on the backdrop closes it, and focus goes back to where the visitor came from (the chip, the terminal, the bar or the frame).
-3. **Progress and cancel.** While the spell is cast, the window shows one progress line (brewing, then checking the spell, then polishing, plus "the spell fizzled, trying again" if a retry was needed). The text field is disabled and a **cancel** button takes the focus; Esc cancels too. A cancelled wish changes nothing and keeps the text. On success the window closes and the new version shows.
+3. **Progress and cancel.** While the spell is cast, the window shows one progress line (brewing, then checking the spell, then polishing, plus "the spell fizzled, trying again" if a retry was needed; after 30 s it reads "this one is big, still working…"). The text field is disabled and a **cancel** button takes the focus; Esc cancels too. A cancelled wish changes nothing and keeps the text. On success the window closes (its status cleared) and the new version shows. A wish that is too big even for the simpler retry ends with "that wish was too big. try a simpler one."
 4. **The visitor's version.** The page switches to the new version. A fixed **Ember bar** sits at the top: "✦ Your own magical version · N changes" (one row of icons on phones). It holds:
    - **✦ make a wish**, which opens the wish window again;
    - **undo** and **redo**;
@@ -56,7 +56,9 @@ visitor's wish ──▶ /api/magic (proxy, holds the API key)
                     │ 4. reviewer call (same model: still the full CV? nothing harmful?)
                     │ 5. at most one retry with the problems as feedback
                     │    (a cut-off reviewer answer is asked once more; still cut off = error
-                    │     "review_failed", never a reject and never waved through)
+                    │     "review_failed", never a reject and never waved through;
+                    │     an author answer past the size limits is stopped while streaming,
+                    │     and the retry asks for a simpler version without thinking)
                     ▼
        NDJSON stream: stage lines … then {"type":"done", version, note} or {"type":"error"}
                     │
@@ -172,7 +174,7 @@ npm run dev:proxy              # page + proxy on http://localhost:3000 with the 
 ANTHROPIC_API_KEY=sk-ant-... node server/dev.mjs     # same, with the real model
 ```
 
-The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, upside down, reset, and "snake"/"game" (a playable snake game with touch controls that reveals one CV entry per cherry). It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it), `reviewer-cutoff` (the reviewer's answer is always cut off: "review_failed"), `drop the intro` (the frame's CV check catches it) and `slowly` (takes 4 extra seconds, for typing and cancelling while a wish brews).
+The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, upside down, reset, and "snake"/"game" (a playable snake game with touch controls that reveals one CV entry per cherry). It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it), `reviewer-cutoff` (the reviewer's answer is always cut off: "review_failed"), `drop the intro` (the frame's CV check catches it), `too-big` (every author attempt is cut off: "too big"), `big-once` (only the first one is, the simpler retry fits) and `slowly` (takes 4 extra seconds, for typing and cancelling while a wish brews).
 
 After changing classes in `src/index.html`, rebuild the CSS with `npx @tailwindcss/cli -i ./src/styles.css -o ./src/output.css`.
 
@@ -189,6 +191,8 @@ The ones that matter:
 | `MAGIC_MOCK` | off | `1` uses the mock model, which needs no key. Handy for a preview environment. |
 | `MAGIC_MODEL` | `claude-haiku-5-5` | Prices for Haiku, Sonnet and Opus 5.5 are built in; other models need the `PRICE_*` variables. |
 | `MAGIC_RETRY_MODEL` | same as `MAGIC_MODEL` | Author model for the second attempt only (e.g. `claude-sonnet-5-5`). See `server/README.md` for the cost projection. |
+| `MAGIC_THINKING` | `on` | `off` turns thinking off for every call; `on` keeps the model's default and turns it off only for the retry after a cut-off. |
+| `METRICS_PORT` | `9464` | Prometheus `/metrics` on a separate port (`0` = off). Labels never carry wish text or IPs; see `server/README.md` for the metric list. |
 | `ALLOWED_ORIGINS` | `https://mlrjs.de` | Add the preview host, e.g. `https://preview.mlrjs.de`. |
 | `TRUST_PROXY` | `none` | Set `cloudflare` behind Cloudflare. Otherwise every visitor shares one IP for rate limiting. |
 | `DAILY_BUDGET_USD` | `1` | |
@@ -233,10 +237,10 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 
 - **Unit tests** (`test/*.test.mjs`):
   - `guard`: around 60 adversarial inputs, plus lookalikes that must pass;
-  - `pipeline`: retry, reviewer rejection, refusal, cut-off output, syntax check, usage accounting;
+  - `pipeline`: retry, reviewer rejection, refusal, cut-off output and the simpler retry, "too big" after two cut-offs, unchanged versions skip the reviewer, syntax check, usage accounting;
   - `limits`: rate windows, budget, IP hashing;
-  - `proxy`: origin, preflight, validation, 413, per-IP and global 429, forged `X-Forwarded-For`, budget, kill switch, concurrency, prompts never logged;
-  - `llm` prompt fencing;
+  - `proxy`: origin, preflight, validation, 413, per-IP and global 429, forged `X-Forwarded-For`, budget, kill switch, concurrency, prompts never logged, cut-off log lines; metrics: privacy (a marker wish never shows up in `/metrics`), only on the metrics port, outcomes and counters;
+  - `llm`: prompt fencing, prompt policies, the streamed size abort, thinking off per model for the retry (with a fake Anthropic client);
   - `sandbox`: CSP and srcdoc order and escaping.
 - **E2E tests** (`test/e2e/run.mjs`):
   - the default page is untouched and the feature loads lazily;
@@ -277,6 +281,7 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 | `server/lib/pipeline.mjs` | author → checks → reviewer → one retry |
 | `server/lib/limits.mjs` | Rate limiter, budget, IP hashing |
 | `server/lib/mock.mjs` | Keyword mock model |
+| `server/lib/metrics.mjs` | Prometheus registry and the `magic_*` metrics, fixed label sets |
 | `server/dev.mjs` | Local page + proxy on one origin |
 | `server/Dockerfile`, `server/README.md` | Proxy image and operations docs |
 | `test/` | Unit tests, e2e tests, UX mock generator |

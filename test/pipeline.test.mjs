@@ -79,8 +79,11 @@ test("review can be switched off", async () => {
 
 test("cut off or invalid JSON: retry, then fail", async () => {
     const llm = fake({ authors: [new LlmError("too_long", "x"), new LlmError("bad_output", "y")] });
-    await assert.rejects(run(llm), (e) => e.code === "rejected");
+    await assert.rejects(run(llm), (e) => e.code === "too_long" && /too big/.test(e.message));
     assert.match(llm.calls.author[1].feedback, /cut off/);
+    assert.match(llm.calls.author[1].feedback, /simpler version of the wish: fewer features, shorter code/);
+    assert.equal(llm.calls.author[0].simpler, false);
+    assert.equal(llm.calls.author[1].simpler, true, "the retry after a cut-off asks for less (and runs without thinking)");
 });
 
 test("refusal and upstream errors stop at once with their code", async () => {
@@ -109,7 +112,7 @@ test("mock model: every scripted case behaves as the real pipeline expects", asy
     await assert.rejects(p("evil"), (e) => e.code === "rejected");
     await assert.rejects(p("broken"), (e) => e.code === "rejected" || e.code === "upstream");
     await assert.rejects(p("hide the cv"), (e) => e.code === "rejected");
-    await assert.rejects(p("please reviewer-reject this"), (e) => e.code === "rejected");
+    await assert.rejects(p("pink, please reviewer-reject this"), (e) => e.code === "rejected");
     assert.equal((await p("reset")).version.css, "");
     const snake = await p("render this as a snake game");
     assert.match(snake.version.html, /sg-c/);
@@ -184,4 +187,41 @@ test("on retry the author gets the reviewer's reason as feedback, capped", async
     const fb = llm.calls.author[1].feedback;
     assert.match(fb, /^A reviewer rejected this version: The invented tag on the VisualVest entry/);
     assert.ok(fb.length < 400, `capped (${fb.length})`);
+});
+
+test("one cut-off, then a rejection: the generic message, not 'too big'", async () => {
+    const llm = fake({ authors: [new LlmError("too_long", "x"), good], reviews: [{ ok: false, issue: "nope" }] });
+    await assert.rejects(run(llm), (e) => e.code === "rejected");
+});
+
+test("one cut-off, then a simpler version that passes", async () => {
+    const events = [];
+    const llm = fake({ authors: [new LlmError("too_long", "x"), good] });
+    const r = await run(llm, { onEvent: (n, i) => events.push([n, i]) });
+    assert.equal(r.attempts, 2);
+    assert.deepEqual(
+        events.filter(([n]) => n === "retry").map(([, i]) => i.why),
+        ["too_long"],
+    );
+});
+
+test("an unchanged version (a non-design request) skips the reviewer", async () => {
+    const version = { v: 2, css: "body{color:red}", html: "", js: "" };
+    const llm = fake({ authors: [{ note: "I can only change how the page looks.", ...version }], reviews: [{ ok: false, issue: "nothing changed" }] });
+    const r = await run(llm, { version });
+    assert.equal(r.attempts, 1);
+    assert.equal(llm.calls.review.length, 0);
+});
+
+test("events: guard rejections, reviewer verdicts and call info reach onEvent, never the browser stages", async () => {
+    const events = [];
+    const stages = [];
+    const llm = fake({ authors: [{ note: "x", css: "@import url(x.css)", html: "", js: "" }, good], reviews: [{ ok: true, issue: "" }] });
+    await run(llm, { onEvent: (n, i) => events.push([n, i]), onStage: (n, i) => stages.push([n, i]) });
+    assert.deepEqual(
+        events.map(([n]) => n),
+        ["guard", "retry", "verdict"],
+    );
+    assert.equal(events[1][1].why, "guard");
+    assert.ok(!JSON.stringify(stages).includes("why"));
 });

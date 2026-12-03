@@ -52,23 +52,32 @@ export function mockAuthor({ prompt, version, feedback }) {
 
 export function createMockLlm({ delayMs = 300 } = {}) {
     const wait = () => new Promise((r) => setTimeout(r, delayMs));
-    const usage = { input: 6000, cached: 0, output: 800 };
+    const usage = { model: "mock", input: 6000, cached: 0, output: 800 };
+    const call = (role, result, started, chars) => ({ role, model: "mock", result, ms: Date.now() - started, ttftMs: delayMs, usage, chars });
+    const cut = (role, started, chars) => Object.assign(new LlmError("too_long", "the answer was too long"), { usage, call: call(role, "too_long", started, chars) });
     return {
         author: async (input, onProgress) => {
+            const started = Date.now();
             await wait();
+            const p = input.prompt ?? "";
             // "slowly" takes a few seconds, so tests can type and cancel while a wish brews
-            if (/\bslowly\b/i.test(input.prompt ?? "")) await new Promise((r) => setTimeout(r, 4000));
+            if (/\bslowly\b/i.test(p)) await new Promise((r) => setTimeout(r, 4000));
+            // "too-big": every attempt runs into the cap; "big-once": only the first (the simpler retry fits)
+            if (/too-big/.test(p) || (/big-once/.test(p) && !input.simpler)) throw cut("author", started, 120);
             const data = mockAuthor(input);
-            onProgress?.(JSON.stringify(data).length);
-            return { data, usage };
+            const chars = JSON.stringify(data).length;
+            onProgress?.(chars);
+            return { data, usage, call: call("author", "ok", started, chars) };
         },
         review: async ({ prompt, version }) => {
+            const started = Date.now();
             await wait();
-            if (/reviewer-cutoff/.test(prompt)) throw Object.assign(new LlmError("too_long", "the answer was too long"), { usage });
-            if (/reviewer-reject/.test(prompt)) return { data: { ok: false, issue: "Mock reviewer rejects on purpose." }, usage };
+            const ok = (data) => ({ data, usage, call: call("reviewer", "ok", started, JSON.stringify(data).length) });
+            if (/reviewer-cutoff/.test(prompt)) throw cut("reviewer", started, 40);
+            if (/reviewer-reject/.test(prompt)) return ok({ ok: false, issue: "Mock reviewer rejects on purpose." });
             // like the real reviewer: removing the original is fine if the information is rebuilt
-            if (/\.remove\(\)/.test(version.js) && !/KNIME/.test(version.html)) return { data: { ok: false, issue: "The CV content is removed and unreachable." }, usage };
-            return { data: { ok: true, issue: "" }, usage };
+            if (/\.remove\(\)/.test(version.js) && !/KNIME/.test(version.html)) return ok({ ok: false, issue: "The CV content is removed and unreachable." });
+            return ok({ ok: true, issue: "" });
         },
     };
 }

@@ -15,12 +15,16 @@ import { RateLimiter, Budget, ipHasher } from "./lib/limits.mjs";
 import { runPipeline, PipelineError } from "./lib/pipeline.mjs";
 import { createAnthropicLlm, REVIEW_MAX_TOKENS } from "./lib/llm.mjs";
 import { createMockLlm } from "./lib/mock.mjs";
+import { createMetrics, guardRule } from "./lib/metrics.mjs";
 
 const num = (v, d) => (v === undefined || v === "" || Number.isNaN(Number(v)) ? d : Number(v));
 
 export function settingsFromEnv(env = process.env) {
     const s = {
         port: num(env.PORT, 8080),
+        // Prometheus /metrics on its own port (never through /api/magic); 0 switches it off
+        metricsPort: num(env.METRICS_PORT, 9464),
+        buildVersion: env.MAGIC_BUILD_VERSION || "dev",
         enabled: env.MAGIC_ENABLED !== "0" && env.MAGIC_ENABLED !== "false",
         mock: env.MAGIC_MOCK === "1",
         apiKey: env.ANTHROPIC_API_KEY ?? "",
@@ -29,6 +33,9 @@ export function settingsFromEnv(env = process.env) {
         retryModel: env.MAGIC_RETRY_MODEL || env.MAGIC_MODEL || "claude-haiku-5-5",
         review: env.MAGIC_REVIEW !== "0",
         maxOutputTokens: num(env.MAGIC_MAX_OUTPUT_TOKENS, 12000),
+        // on: the model's default thinking (adaptive, effort low), off only for a retry after a cut-off;
+        // off: no thinking on any call
+        thinking: env.MAGIC_THINKING !== "off" && env.MAGIC_THINKING !== "0",
         allowedOrigins: (env.ALLOWED_ORIGINS || "https://mlrjs.de")
             .split(",")
             .map((s) => s.trim())
@@ -94,7 +101,7 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
     const s = settings;
     if (!llm) {
         if (s.mock) llm = createMockLlm();
-        else if (s.apiKey) llm = createAnthropicLlm({ apiKey: s.apiKey, model: s.model, retryModel: s.retryModel, maxTokens: s.maxOutputTokens });
+        else if (s.apiKey) llm = createAnthropicLlm({ apiKey: s.apiKey, model: s.model, retryModel: s.retryModel, maxTokens: s.maxOutputTokens, thinking: s.thinking });
     }
     const perIp = new RateLimiter({ perMinute: s.rate.ipMinute, perDay: s.rate.ipDay, now });
     // Fix rounds don't eat into the visitor's wishes. A client that sends feedback with every request
@@ -110,6 +117,11 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         budget.cost({ model: s.retryModel, written: 22000, output: s.maxOutputTokens });
     let inFlight = 0;
     const stats = { ok: 0, failed: 0 };
+    const metrics = createMetrics(s, {
+        inFlight: () => inFlight,
+        budget: () => budget,
+        limiterKeys: () => ({ ip: perIp.keys.size, ip_fix: perIpFix.keys.size, global: global.keys.size }),
+    });
 
     function clientIp(req) {
         if (s.trustProxy === "cloudflare" && req.headers["cf-connecting-ip"]) return String(req.headers["cf-connecting-ip"]);
@@ -165,6 +177,7 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
             const available = s.enabled && !!llm && !global.dayLimited("all") && budget.reserve(worstCase);
             if (available) budget.release(worstCase);
             const limited = available && perIp.dayLimited(hash(clientIp(req)));
+            metrics.getAvailable.inc({ result: !available ? "unavailable" : limited ? "limited" : "available" });
             return send(res, 200, { available, limited, v: VERSION }, cors);
         }
         if (req.method === "OPTIONS") {
@@ -173,54 +186,91 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         }
         if (req.method !== "POST") return fail(res, 405, "method_not_allowed", "use POST", { Allow: "GET, POST" });
 
-        if (!s.enabled) return fail(res, 503, "disabled", "the magic is switched off right now.", cors);
-        if (!llm) return fail(res, 503, "disabled", "the magic isn't set up on this server.", cors);
-        if (!originOk || req.headers["sec-fetch-site"] === "cross-site") return fail(res, 403, "forbidden", "origin not allowed");
-        if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return fail(res, 415, "bad_request", "send JSON", cors);
+        // Every early answer to a POST goes through refuse(), so each outcome is counted.
+        // kind: "fix" for the browser's automatic repair round (a request with feedback), else "wish".
+        let kind = "wish";
+        const refuse = (res, status, error, message, headers, outcome = error) => {
+            metrics.requests.inc({ kind, outcome });
+            return fail(res, status, error, message, headers);
+        };
+        if (!s.enabled) return refuse(res, 503, "disabled", "the magic is switched off right now.", cors);
+        if (!llm) return refuse(res, 503, "disabled", "the magic isn't set up on this server.", cors);
+        if (!originOk || req.headers["sec-fetch-site"] === "cross-site") return refuse(res, 403, "forbidden", "origin not allowed");
+        if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return refuse(res, 415, "bad_request", "send JSON", cors);
 
         let body;
         try {
             body = JSON.parse(await readBody(req));
         } catch (e) {
-            if (e.message === "too_large") return fail(res, 413, "bad_request", "request too large", { ...cors, Connection: "close" });
-            return fail(res, 400, "bad_request", "invalid JSON", cors);
+            if (e.message === "too_large") return refuse(res, 413, "bad_request", "request too large", { ...cors, Connection: "close" });
+            return refuse(res, 400, "bad_request", "invalid JSON", cors);
         }
-        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((k) => !["prompt", "version", "feedback", "device"].includes(k)))
-            return fail(res, 400, "bad_request", "expected { prompt, version, feedback?, device? }", cors);
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((k) => !["prompt", "version", "feedback", "device", "depth"].includes(k)))
+            return refuse(res, 400, "bad_request", "expected { prompt, version, feedback?, device?, depth? }", cors);
         const prompt = typeof body.prompt === "string" ? body.prompt.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim() : "";
-        if (!prompt) return fail(res, 400, "bad_request", "prompt is empty", cors);
-        if (prompt.length > s.maxPrompt) return fail(res, 400, "prompt_too_long", `keep it under ${s.maxPrompt} characters.`, cors);
+        if (!prompt) return refuse(res, 400, "bad_request", "prompt is empty", cors);
+        if (prompt.length > s.maxPrompt) return refuse(res, 400, "prompt_too_long", `keep it under ${s.maxPrompt} characters.`, cors, "bad_request");
         const version = body.version;
         // The current version goes back into the model's context, so it must pass the same checks.
-        if (checkVersion(version).length) return fail(res, 400, "bad_version", "your saved version is invalid. reset it and try again.", cors);
+        if (checkVersion(version).length) return refuse(res, 400, "bad_version", "your saved version is invalid. reset it and try again.", cors, "bad_request");
         const feedback = body.feedback === undefined ? null : typeof body.feedback === "string" ? body.feedback.slice(0, LIMITS.feedback) : false;
-        if (feedback === false) return fail(res, 400, "bad_request", "feedback must be a string", cors);
+        if (feedback === false) return refuse(res, 400, "bad_request", "feedback must be a string", cors);
+        if (feedback) kind = "fix";
 
         // Limits. Per-IP first so one visitor can't use up the global allowance.
         const ipKey = hash(clientIp(req));
         const ipHit = (feedback ? perIpFix : perIp).hit(ipKey);
-        if (!ipHit.ok)
-            return fail(res, 429, "rate_limited", ipHit.scope === "day" ? "that's enough magic for today. come back tomorrow." : `slow down a little. try again in ${ipHit.retryAfter}s.`, {
-                ...cors,
-                "Retry-After": String(ipHit.retryAfter),
-            });
+        if (!ipHit.ok) {
+            metrics.rateLimited.inc({ bucket: feedback ? "ip_fix" : "ip", scope: ipHit.scope });
+            return refuse(
+                res,
+                429,
+                "rate_limited",
+                ipHit.scope === "day" ? "that's enough magic for today. come back tomorrow." : `slow down a little. try again in ${ipHit.retryAfter}s.`,
+                {
+                    ...cors,
+                    "Retry-After": String(ipHit.retryAfter),
+                },
+                "rate_limited_ip",
+            );
+        }
         const gHit = global.hit("all");
-        if (!gHit.ok) return fail(res, 429, "busy", `lots of people are casting spells right now. try again in ${gHit.retryAfter}s.`, { ...cors, "Retry-After": String(gHit.retryAfter) });
-        if (inFlight >= s.maxConcurrent) return fail(res, 429, "busy", "the magic is busy. try again in a few seconds.", { ...cors, "Retry-After": "5" });
-        if (!budget.reserve(worstCase)) return fail(res, 503, "budget", "the magic is used up for today. come back tomorrow.", cors);
+        if (!gHit.ok) {
+            metrics.rateLimited.inc({ bucket: "global", scope: gHit.scope });
+            return refuse(
+                res,
+                429,
+                "busy",
+                `lots of people are casting spells right now. try again in ${gHit.retryAfter}s.`,
+                { ...cors, "Retry-After": String(gHit.retryAfter) },
+                "rate_limited_global",
+            );
+        }
+        if (inFlight >= s.maxConcurrent) return refuse(res, 429, "busy", "the magic is busy. try again in a few seconds.", { ...cors, "Retry-After": "5" });
+        if (!budget.reserve(worstCase)) {
+            metrics.budgetExhausted.inc();
+            return refuse(res, 503, "budget", "the magic is used up for today. come back tomorrow.", cors);
+        }
+        const depth = Number.isInteger(body.depth) && body.depth >= 0 && body.depth <= 1000 ? body.depth : null;
+        const dev = cleanDevice(body.device);
+        metrics.promptChars.observe({ kind }, prompt.length);
+        if (depth !== null) metrics.chainDepth.observe({}, depth);
+        if (dev) metrics.device.inc({ form: dev.mobile ? "phone" : "desktop", input: dev.touch ? "touch" : "mouse", scheme: dev.dark === true ? "dark" : dev.dark === false ? "light" : "unknown" });
 
         inFlight++;
         const started = now();
         res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Accel-Buffering": "no", ...cors });
         const line = (o) => res.write(JSON.stringify(o) + "\n");
         let lastChars = 0;
+        let outcome = "upstream_error";
+        let attempts = 0;
         try {
             const result = await runPipeline({
                 llm,
                 prompt,
                 version,
                 feedback,
-                device: cleanDevice(body.device),
+                device: dev,
                 review: s.review,
                 onUsage: (u) => budget.add(u),
                 onStage: (stage, info = {}) => {
@@ -228,13 +278,19 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
                     if (stage === "writing" && info.chars !== undefined) {
                         if (info.chars - lastChars < 400) return;
                         lastChars = info.chars;
-                    } else if (stage === "writing") lastChars = 0;
+                    } else if (stage === "writing") {
+                        lastChars = 0;
+                        attempts = info.attempt ?? attempts;
+                    }
                     // why an attempt failed (reviewer issue or sandbox rule), for the operator; never sent to the browser
                     if (stage === "retrying") log(`magic retry reason=${reason(info.reason, prompt)}`);
                     line({ type: "stage", stage, chars: info.chars, attempt: info.attempt });
                 },
+                onEvent: (name, info) => observe(name, info),
             });
             stats.ok++;
+            outcome = "ok";
+            for (const part of ["css", "html", "js"]) metrics.versionBytes.observe({ part }, Buffer.byteLength(result.version[part]));
             log(
                 `magic ok attempts=${result.attempts} bytes=${result.version.css.length + result.version.html.length + result.version.js.length} ms=${now() - started} spent=${budget.status().spentUsd}`,
             );
@@ -242,9 +298,10 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         } catch (e) {
             stats.failed++;
             const code = e instanceof PipelineError ? e.code : "upstream";
+            outcome = code === "upstream" ? "upstream_error" : code;
             log(`magic fail code=${code} ms=${now() - started}${e?.detail ? ` reason=${reason(e.detail, prompt)}` : ""}`);
             const message =
-                code === "rejected" || code === "refused" || code === "review_failed"
+                code === "rejected" || code === "refused" || code === "review_failed" || code === "too_long"
                     ? e.message
                     : code === "upstream_timeout"
                       ? "the spell took too long. try again."
@@ -253,8 +310,33 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         } finally {
             inFlight--;
             budget.release(worstCase);
+            metrics.requests.inc({ kind, outcome });
+            metrics.duration.observe({ kind, outcome }, (now() - started) / 1000);
+            if (attempts) metrics.attempts.observe({ kind, outcome }, attempts);
             res.end();
         }
+    }
+
+    // Pipeline events -> metrics, plus a log line for every cut-off (sizes only, never text).
+    function observe(name, info) {
+        if (name === "call") {
+            const { role, model, result, ms, ttftMs, usage, chars } = info;
+            metrics.calls.inc({ role, model, result });
+            metrics.callDuration.observe({ role, model }, ms / 1000);
+            if (ttftMs !== null && ttftMs !== undefined) metrics.ttft.observe({ role, model }, ttftMs / 1000);
+            if (usage) {
+                metrics.tokens.inc({ role, model, type: "input" }, usage.input ?? 0);
+                metrics.tokens.inc({ role, model, type: "cache_write" }, usage.written ?? 0);
+                metrics.tokens.inc({ role, model, type: "cache_read" }, usage.cached ?? 0);
+                metrics.tokens.inc({ role, model, type: "output" }, usage.output ?? 0);
+                metrics.outputTokens.observe({ role, model, result }, usage.output ?? 0);
+                metrics.cost.inc({ role, model }, budget.cost({ ...usage, model: usage.model ?? model }));
+            }
+            if (result === "too_long" || result === "bad_output")
+                log(`magic cutoff role=${role} model=${model} result=${result} output_tokens=${usage?.output ?? "?"} text_chars=${chars ?? "?"} ms=${ms}`);
+        } else if (name === "retry") metrics.retries.inc({ reason: info.why });
+        else if (name === "verdict") metrics.verdicts.inc({ verdict: info.verdict });
+        else if (name === "guard") for (const rule of new Set(info.errors.map(guardRule))) metrics.guard.inc({ rule });
     }
 
     const server = http.createServer((req, res) => {
@@ -265,12 +347,20 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
     });
     server.requestTimeout = 60_000;
     server.headersTimeout = 10_000;
-    return { server, budget, stats };
+
+    // GET /metrics on its own server and port: the public route (/api/magic) never serves it.
+    const metricsServer = http.createServer((req, res) => {
+        const path = new URL(req.url, "http://x").pathname;
+        if (req.method !== "GET" || path !== "/metrics") return res.writeHead(404, { "Content-Type": "text/plain" }).end("not found\n");
+        const body = metrics.registry.render();
+        res.writeHead(200, { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(body) }).end(body);
+    });
+    return { server, metricsServer, metrics, budget, stats };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const settings = settingsFromEnv();
-    const { server } = createProxy(settings);
+    const { server, metricsServer } = createProxy(settings);
     server.listen(settings.port, () => {
         const mode = settings.mock
             ? "mock model"
@@ -279,5 +369,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
               : "NO API KEY (requests will get 503)";
         console.log(`magic proxy on :${settings.port} · ${mode} · origins ${settings.allowedOrigins.join(",")} · budget $${settings.dailyBudgetUsd}/day`);
     });
-    for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => server.close(() => process.exit(0)));
+    if (settings.metricsPort) metricsServer.listen(settings.metricsPort, () => console.log(`metrics on :${settings.metricsPort}/metrics`));
+    for (const sig of ["SIGTERM", "SIGINT"])
+        process.on(sig, () => {
+            metricsServer.close();
+            server.close(() => process.exit(0));
+        });
 }

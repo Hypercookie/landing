@@ -625,7 +625,11 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
     const started = Date.now();
     let stage = "brewing";
     let f = 0;
-    const tick = () => progress(`${frames[++f % frames.length]} ${stage}… ${Math.floor((Date.now() - started) / 1000)}s`);
+    // Past 30 s a wish is a big one (a full rebuild, or a retry): say so, instead of a bare counter.
+    const tick = () => {
+        const secs = Math.floor((Date.now() - started) / 1000);
+        progress(`${frames[++f % frames.length]} ${secs >= 30 ? "this one is big, still working" : stage}… ${secs}s`);
+    };
     tick();
     const timer = setInterval(tick, 250);
     ctrl = new AbortController();
@@ -635,6 +639,8 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
     try {
         const body = { prompt, version: base, device: device() };
         if (feedback) body.feedback = feedback.slice(0, LIMITS.feedback);
+        // how many wishes in a row this builds on (a count for the operator's metrics, nothing else)
+        if (Number.isInteger(index) && index >= 0) body.depth = Math.min(index, 99);
         const res = await fetch(API, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -699,6 +705,7 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
     nudge = feedback ? null : { prompt, base };
     if (isOpen()) {
         wish.$("textarea").value = "";
+        setStatus(""); // or "brewing your wish…" would still be there when the window opens again
         close();
     }
     await commit(next, { replace });

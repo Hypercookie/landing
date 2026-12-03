@@ -222,7 +222,7 @@ test("reject reasons are logged for the operator, without the visitor's words", 
     const logged = [];
     const p = await start({}, { log: (m) => logged.push(m) });
     try {
-        const out = await lines(await post(p.url, { prompt: "secret-wish-456 reviewer-reject", version: emptyVersion() }));
+        const out = await lines(await post(p.url, { prompt: "secret-wish-456 pink reviewer-reject", version: emptyVersion() }));
         assert.equal(out.at(-1).error, "rejected");
         const text = logged.join("\n");
         assert.match(text, /magic retry reason="Mock reviewer rejects on purpose\."/);
@@ -319,5 +319,117 @@ test("GET status: two booleans, no counts; limited once this visitor's day is us
         assert.deepEqual(await (await fetch(off.url + "/api/magic")).json(), { available: false, limited: false, v: 2 });
     } finally {
         await off.close();
+    }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Metrics
+
+async function startWithMetrics(env = {}, opts = {}) {
+    const p = await start(env, opts);
+    await new Promise((r) => p.metricsServer.listen(0, "127.0.0.1", r));
+    const murl = `http://127.0.0.1:${p.metricsServer.address().port}`;
+    const scrape = async () => (await fetch(murl + "/metrics")).text();
+    const close0 = p.close;
+    return { ...p, murl, scrape, close: async () => (await close0(), await new Promise((r) => p.metricsServer.close(r))) };
+}
+
+test("settings: metrics port, thinking", () => {
+    assert.equal(settingsFromEnv({}).metricsPort, 9464);
+    assert.equal(settingsFromEnv({ METRICS_PORT: "0" }).metricsPort, 0);
+    assert.equal(settingsFromEnv({}).thinking, true);
+    assert.equal(settingsFromEnv({ MAGIC_THINKING: "off" }).thinking, false);
+});
+
+test("metrics privacy: a wish's text, the reviewer's issue and the IP never reach /metrics", async () => {
+    const MARK = "zq-marker-7731";
+    const p = await startWithMetrics({ TRUST_PROXY: "xff" });
+    try {
+        const xff = { "X-Forwarded-For": "203.0.113.77" };
+        await lines(await post(p.url, { prompt: `make it pink ${MARK}`, version: emptyVersion(), device: { w: 390, h: 844, touch: true, mobile: true, dark: true }, depth: 3 }, xff));
+        await lines(await post(p.url, { prompt: `${MARK} pink reviewer-reject`, version: emptyVersion(), feedback: `fix ${MARK}` }, xff));
+        await lines(await post(p.url, { prompt: `${MARK} evil`, version: emptyVersion() }, xff));
+        await post(p.url, { prompt: MARK.repeat(40), version: emptyVersion() }, xff); // too long: bad_request
+        await fetch(p.url + "/api/magic", { headers: xff });
+        const text = await p.scrape();
+        for (const secret of [MARK, "203.0.113.77", "Mock reviewer", "pink"]) assert.ok(!text.includes(secret), `${secret} leaked into /metrics`);
+        // every label value is from a fixed set: no free text, nothing that looks like a hash
+        for (const m of text.matchAll(/="([^"]*)"/g)) assert.ok(!/^[0-9a-f]{16,}$/.test(m[1]) && m[1].length < 40, `odd label value ${m[1]}`);
+        assert.match(text, /magic_requests_total\{kind="wish",outcome="ok"\} 1/);
+        assert.match(text, /magic_requests_total\{kind="fix",outcome="rejected"\} 1/);
+        assert.match(text, /magic_requests_total\{kind="wish",outcome="rejected"\} 1/);
+        assert.match(text, /magic_requests_total\{kind="wish",outcome="bad_request"\} 1/);
+        assert.match(text, /magic_retries_total\{reason="reviewer"\} 1/);
+        assert.match(text, /magic_retries_total\{reason="guard"\} 1/);
+        assert.match(text, /magic_reviewer_verdicts_total\{verdict="rejected"\} 2/);
+        assert.match(text, /magic_guard_rejections_total\{rule="css_external_url"\} \d/);
+        assert.match(text, /magic_model_calls_total\{role="author",model="mock",result="ok"\} \d/);
+        assert.match(text, /magic_tokens_total\{role="author",model="mock",type="output"\} \d/);
+        assert.match(text, /magic_cost_usd_total\{role="reviewer",model="mock"\} [\d.e-]+/);
+        assert.match(text, /magic_device_total\{form="phone",input="touch",scheme="dark"\} 1/);
+        assert.match(text, /magic_version_chain_depth_count 1/);
+        assert.match(text, /magic_prompt_chars_bucket\{kind="wish",le="25"\} 1/);
+        assert.match(text, /magic_get_available_total\{result="available"\} 1/);
+        assert.match(text, /magic_in_flight 0/);
+        assert.match(text, /magic_budget_limit_usd 1/);
+        assert.match(text, /magic_rate_limiter_keys\{bucket="ip"\} 1/);
+        assert.match(text, /magic_build_info\{version="dev",model="claude-haiku-5-5",retry_model="claude-haiku-5-5",review="on",mock="off",enabled="on"\} 1/);
+        assert.match(text, /magic_config_limit\{name="max_prompt_chars"\} 280/);
+        assert.match(text, /process_resident_memory_bytes \d+/);
+        assert.match(text, /# TYPE magic_request_duration_seconds histogram/);
+    } finally {
+        await p.close();
+    }
+});
+
+test("metrics are never served on the public port, and only GET /metrics on the metrics port", async () => {
+    const p = await startWithMetrics();
+    try {
+        assert.equal((await fetch(p.url + "/metrics")).status, 404);
+        assert.equal((await fetch(p.url + "/api/magic/metrics")).status, 404);
+        assert.equal((await fetch(p.murl + "/api/magic")).status, 404);
+        assert.equal((await fetch(p.murl + "/metrics", { method: "POST" })).status, 404);
+        const r = await fetch(p.murl + "/metrics");
+        assert.match(r.headers.get("content-type"), /text\/plain; version=0\.0\.4/);
+    } finally {
+        await p.close();
+    }
+});
+
+test("cut-offs: logged with output tokens and text length (no wish text), counted, and a 'too big' message", async () => {
+    const logged = [];
+    const p = await startWithMetrics({}, { log: (m) => logged.push(m) });
+    try {
+        const out = await lines(await post(p.url, { prompt: "secret-wish-9 too-big", version: emptyVersion() }));
+        assert.equal(out.at(-1).error, "too_long");
+        assert.match(out.at(-1).message, /too big\. try a simpler one/);
+        const text = logged.join("\n");
+        assert.match(text, /magic cutoff role=author model=mock result=too_long output_tokens=800 text_chars=120/);
+        assert.match(text, /magic fail code=too_long/);
+        assert.ok(!text.includes("secret-wish-9"));
+        const once = await lines(await post(p.url, { prompt: "pink big-once", version: emptyVersion() }));
+        assert.equal(once.at(-1).type, "done", "the simpler retry fits");
+        const m = await p.scrape();
+        assert.match(m, /magic_requests_total\{kind="wish",outcome="too_long"\} 1/);
+        assert.match(m, /magic_retries_total\{reason="too_long"\} 2/);
+        assert.match(m, /magic_model_calls_total\{role="author",model="mock",result="too_long"\} 3/);
+        assert.match(m, /magic_attempts_bucket\{kind="wish",outcome="ok",le="1"\} 0/);
+    } finally {
+        await p.close();
+    }
+});
+
+test("early refusals are counted by outcome", async () => {
+    const p = await startWithMetrics({ RATE_IP_PER_MIN: "1" });
+    try {
+        await lines(await post(p.url, { prompt: "pink", version: emptyVersion() }));
+        assert.equal((await post(p.url, { prompt: "pink", version: emptyVersion() })).status, 429);
+        assert.equal((await post(p.url, { prompt: "pink", version: emptyVersion() }, { Origin: "https://evil.example" })).status, 403);
+        const m = await p.scrape();
+        assert.match(m, /magic_requests_total\{kind="wish",outcome="rate_limited_ip"\} 1/);
+        assert.match(m, /magic_rate_limited_total\{bucket="ip",scope="minute"\} 1/);
+        assert.match(m, /magic_requests_total\{kind="wish",outcome="forbidden"\} 1/);
+    } finally {
+        await p.close();
     }
 });

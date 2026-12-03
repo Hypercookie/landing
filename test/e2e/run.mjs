@@ -229,6 +229,7 @@ await test("with a version showing: the frame's terminal and keys stay out of th
     await waitWish(page, false);
     await waitStatus(page, /✦/);
     assert.match(await barText(page, ".count"), /2 changes/);
+    assert.equal(await page.locator("magic-wish .status").textContent(), "", "no stale 'brewing your wish…' in the closed window");
     assert.equal(await focused(page), "iframe", "focus goes back to the version it was opened from");
     assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
     await ctx.close();
