@@ -12,8 +12,8 @@
     <meta name="robots" content="noindex, follow"/>
 </head>
 <body class="bg-bone font-sans text-ink antialiased selection:bg-ember selection:text-ink dark:bg-ink dark:text-bone">
-<main class="prose prose-neutral mx-auto px-4 py-12 break-words hyphens-auto sm:px-6 dark:prose-invert prose-headings:tracking-tight prose-h1:font-semibold prose-h2:font-mono prose-h2:text-base prose-h2:font-medium prose-a:decoration-ember prose-a:underline-offset-4 hover:prose-a:text-ember [--tw-prose-body:var(--color-ink)] [--tw-prose-headings:var(--color-ink)] [--tw-prose-links:var(--color-ink)] [--tw-prose-bold:var(--color-ink)] [--tw-prose-bullets:var(--color-steel)] dark:[--tw-prose-invert-body:var(--color-bone)] dark:[--tw-prose-invert-headings:var(--color-bone)] dark:[--tw-prose-invert-links:var(--color-ember)] dark:[--tw-prose-invert-bold:var(--color-bone)] dark:[--tw-prose-invert-bullets:var(--color-steel)]">
-    <p class="not-prose mb-10">
+<main class="legal mx-auto px-4 py-12 break-words hyphens-auto sm:px-6">
+    <p class="mb-10">
         <a href="index.html" class="inline-flex items-center gap-3 font-mono text-sm transition-colors hover:text-ember">
             <svg class="h-7 w-auto" viewBox="130 92 252 328" aria-hidden="true">
                 <rect x="150" y="112" width="212" height="64" rx="20" fill="currentColor"/>
@@ -46,6 +46,11 @@
         Tracking-Dienste eingesetzt und keine Inhalte von Drittanbietern (z.&nbsp;B. Schriftarten, Skripte,
         Bilder oder eingebettete Medien) nachgeladen. Alle Dateien, einschließlich der Schriftarten
         „Inter“ und „JetBrains Mono“, werden direkt von meinem eigenen Server ausgeliefert.
+        Einzige Ausnahme ist die freiwillige Funktion „Restyle per Wunsch“ (Abschnitt&nbsp;6): Nur wenn Sie
+        sie selbst benutzen, wird Ihr eingegebener Text über meinen Server an Anthropic übermittelt.
+        Beim Aufruf der Startseite fragt Ihr Browser außerdem bei meinem eigenen Server ab, ob diese
+        Funktion gerade verfügbar ist; dabei wird nichts gespeichert und nichts an Dritte übermittelt
+        (Einzelheiten in Abschnitt&nbsp;6).
     </p>
 
     <h2>3. Hosting und Server-Logfiles</h2>
@@ -75,8 +80,12 @@
 
     <h2>4. Cookies und lokale Speicherung</h2>
     <p>
-        Diese Website verwendet keine Cookies und speichert keine Informationen auf Ihrem Endgerät
-        (auch nicht im Local Storage). Eine Einwilligung nach § 25 TDDDG ist daher nicht erforderlich.
+        Diese Website verwendet keine Cookies und keinen Local Storage. Nur wenn Sie die Funktion
+        „Restyle per Wunsch“ benutzen, wird Ihre umgestaltete Version der Seite im Session Storage
+        Ihres Browsers abgelegt, damit sie beim Neuladen erhalten bleibt. Dieser Speicher gehört nur zu
+        dem jeweiligen Tab, wird nicht an mich übertragen und beim Schließen des Tabs automatisch gelöscht.
+        Diese Speicherung ist für die von Ihnen ausdrücklich gewünschte Funktion unbedingt erforderlich
+        (§&nbsp;25 Abs.&nbsp;2 Nr.&nbsp;2 TDDDG); eine Einwilligung ist daher nicht erforderlich.
     </p>
 
     <h2>5. Kontakt per E-Mail</h2>
@@ -89,7 +98,32 @@
         keine gesetzlichen Aufbewahrungspflichten entgegenstehen.
     </p>
 
-    <h2>6. Externe Links</h2>
+    <h2>6. Restyle per Wunsch (freiwillig)</h2>
+    <!-- ENTWURF: vor Veröffentlichung prüfen, insbesondere Drittlandübermittlung und Speicherdauer bei Anthropic. -->
+    <p>
+        Auf der Startseite können Sie das Aussehen der Seite für sich selbst per Wunsch von einer KI umgestalten
+        lassen. Wenn Sie diese Funktion benutzen, wird der von Ihnen eingegebene Wunsch zusammen mit Ihrer
+        bisherigen Version der Seite (Gestaltungscode, keine personenbezogenen Daten) an meinen Server und
+        von dort an die Anthropic, PBC, 548 Market Street, PMB 90375, San Francisco, CA 94104, USA,
+        übermittelt, die das Ergebnis erzeugt. Ihre IP-Adresse wird dabei nicht an Anthropic weitergegeben.
+        Bitte geben Sie in das Eingabefeld keine personenbezogenen Daten ein.
+    </p>
+    <p>
+        Damit die Funktion nur angezeigt wird, wenn sie verfügbar ist, fragt die Startseite bei jedem Aufruf
+        bei meinem Server ab, ob sie eingeschaltet ist und ob Ihr Tageskontingent aufgebraucht ist. Dafür
+        wird Ihre IP-Adresse nur als gesalzener Hashwert mit dem Zähler im Arbeitsspeicher verglichen; es
+        wird nichts gespeichert und nichts an Anthropic übermittelt.
+        Mein Server speichert Ihre Eingaben nicht und schreibt sie nicht in Logfiles. Zur Begrenzung der
+        Nutzung (Missbrauchsschutz) wird Ihre IP-Adresse nur als gesalzener Hashwert im Arbeitsspeicher
+        gezählt; der Schlüssel dafür wechselt täglich, ältere Zähler sind danach nicht mehr zuordenbar.
+        Rechtsgrundlage ist Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;b DSGVO (Bereitstellung der von Ihnen
+        angeforderten Funktion) sowie für den Missbrauchsschutz Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO.
+        Anthropic verarbeitet die Daten als Auftragsverarbeiter; die Übermittlung in die USA erfolgt auf
+        Grundlage der EU-Standardvertragsklauseln. Anthropic speichert API-Eingaben und -Ausgaben nach
+        eigenen Angaben nur für einen begrenzten Zeitraum und verwendet sie nicht zum Training seiner Modelle.
+    </p>
+
+    <h2>7. Externe Links</h2>
     <p>
         Diese Website enthält Links zu externen Websites (z.&nbsp;B. GitHub, Arbeitgeber und
         verwendete Technologien). Beim bloßen Aufruf dieser Seite werden keine Daten an diese Anbieter
@@ -97,7 +131,7 @@
         Datenverarbeitung auf der Zielseite ist der jeweilige Anbieter verantwortlich.
     </p>
 
-    <h2>7. Ihre Rechte</h2>
+    <h2>8. Ihre Rechte</h2>
     <p>Sie haben gegenüber mir folgende Rechte hinsichtlich Ihrer personenbezogenen Daten:</p>
     <ul>
         <li>Recht auf Auskunft (Art.&nbsp;15 DSGVO)</li>
@@ -120,7 +154,7 @@
         Informationsfreiheit, Gustav-Stresemann-Ring&nbsp;1, 65189&nbsp;Wiesbaden.
     </p>
 
-    <h2>8. Pflicht zur Bereitstellung</h2>
+    <h2>9. Pflicht zur Bereitstellung</h2>
     <p>
         Die Bereitstellung der unter Abschnitt&nbsp;3 genannten Daten ist technisch erforderlich, um
         die Website anzuzeigen. Eine automatisierte Entscheidungsfindung oder ein Profiling findet

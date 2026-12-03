@@ -4,18 +4,49 @@ document.querySelectorAll("[data-year]").forEach((el) => {
 });
 
 // A tiny terminal in the hero. Static, except `kubectl get nodes`, which reads /api/rack from
-// this same server.
+// this same server, and `magic`, which restyles the page for this visitor (src/magic/).
 const out = document.getElementById("term-out");
 const input = document.getElementById("term-in");
+// Set when this copy of the page runs inside a visitor's restyled version (src/magic/sandbox.js).
+// There, links and the wish window go through the parent page.
+const sandbox = window.__sandbox;
+let magic = null;
+const loadMagic = () => (magic ??= import("./magic/magic.js"));
+
+// Is the wish feature there? "on", "limited" (this visitor used up today's wishes) or "off"
+// (switched off, out of budget, global limit, or the server can't be reached). Checked once on
+// load; fails closed, so a down backend hides the chip. Inside a restyled version the parent page
+// passes its state in.
+let availability = sandbox ? sandbox.status || "off" : "off";
+const chip = document.getElementById("restyle");
+const chipHtml = chip?.innerHTML;
+function applyAvailability(state) {
+    availability = state;
+    if (!chip) return;
+    chip.classList.toggle("hidden", state === "off");
+    chip.classList.toggle("inline-flex", state !== "off");
+    chip.innerHTML = state === "limited" ? '<span class="text-ember" aria-hidden="true">✦</span><span>You\'ve used today\'s wishes. Back tomorrow</span>' : chipHtml;
+}
+const magicStatus = sandbox
+    ? Promise.resolve(availability)
+    : fetch("/api/magic", { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => (d?.available === true ? (d.limited === true ? "limited" : "on") : "off"))
+          .catch(() => "off");
+magicStatus.then(applyAvailability);
+document.addEventListener("magic-availability", (e) => applyAvailability(e.detail));
+
+function openUrl(url, newTab = true) {
+    if (sandbox) sandbox.open(url);
+    else if (newTab) window.open(url, "_blank", "noopener");
+    else window.location.href = url;
+}
 const bootedAt = Date.now();
 const history = [];
 let historyIndex = 0;
 
 const files = {
-    "about.txt":
-        "Java backend developer based in Germany.\n" +
-        "M.Sc. Computer Science, focus on graph databases.\n" +
-        "Currently building things at VisualVest in Frankfurt.",
+    "about.txt": "Java backend developer based in Germany.\n" + "M.Sc. Computer Science, focus on graph databases.\n" + "Currently building things at VisualVest in Frankfurt.",
     "experience.log":
         "2026–now   VisualVest              Java Backend Development\n" +
         "2023–2026  KNIME                   Java Development\n" +
@@ -44,6 +75,7 @@ const commands = {
         "  experience    jump to the timeline\n" +
         "  github        open GitHub\n" +
         "  contact       write me an email\n" +
+        (availability === "off" ? "" : "  magic         make a wish: restyle this page, just for you\n") +
         "  neofetch      system info\n" +
         "  uptime        how long this tab has been up\n" +
         "  clear         clear the screen\n" +
@@ -61,15 +93,15 @@ const commands = {
     open: (args) => {
         const url = theses[args[0]];
         if (!url) return `open: ${args[0] ?? ""}: cannot open`;
-        window.open(url, "_blank", "noopener");
+        openUrl(url);
         return `opening ${args[0]}…`;
     },
     github: () => {
-        window.open("https://github.com/Hypercookie", "_blank");
+        openUrl("https://github.com/Hypercookie");
         return "opening github.com/Hypercookie…";
     },
     contact: () => {
-        window.location.href = "mailto:jannes@mlrjs.eu";
+        openUrl("mailto:jannes@mlrjs.eu", false);
         return "opening your mail client…";
     },
     neofetch: () =>
@@ -89,10 +121,9 @@ const commands = {
     rm: () => "nice try.",
     vim: () => "you are now trapped. just kidding: you can't run vim in here.",
     exit: () => "there is no escape. (try closing the tab)",
-    "kubectl": (args) => {
+    kubectl: (args) => {
         const sub = args.join(" ");
-        if (sub === "get pods")
-            return "NAME                READY   STATUS    RESTARTS   AGE\nlanding-7f9c4b-x2k  1/1     Running   0          " + uptime();
+        if (sub === "get pods") return "NAME                READY   STATUS    RESTARTS   AGE\nlanding-7f9c4b-x2k  1/1     Running   0          " + uptime();
         if (sub === "get nodes") return kubectlGetNodes();
         return "usage: kubectl get pods|nodes";
     },
@@ -103,6 +134,9 @@ const commands = {
         "— Goethe, Faust I\n\n" +
         "pact signed. the dot stays on. type 'contact' to seal it.",
     faust: () => commands.pact(),
+    magic: (args) => startMagic(args.join(" ")),
+    wish: (args) => startMagic(args.join(" ")),
+    restyle: (args) => startMagic(args.join(" ")),
     clear: () => {
         out.replaceChildren();
         return null;
@@ -117,10 +151,9 @@ async function kubectlGetNodes() {
     const pct = (v) => (v === null ? "?" : `${v}%`);
     const names = d.nodes.map((n, i) => n.name ?? `u${i + 1}`);
     const w = Math.max(4, ...names.map((s) => s.length)) + 2;
-    return [
-        pad("NAME", w) + pad("STATUS", 10) + pad("CPU", 6) + "MEMORY",
-        ...d.nodes.map((n, i) => pad(names[i], w) + pad(n.ready ? "Ready" : "NotReady", 10) + pad(pct(n.cpu), 6) + pct(n.mem)),
-    ].join("\n");
+    return [pad("NAME", w) + pad("STATUS", 10) + pad("CPU", 6) + "MEMORY", ...d.nodes.map((n, i) => pad(names[i], w) + pad(n.ready ? "Ready" : "NotReady", 10) + pad(pct(n.cpu), 6) + pct(n.mem))].join(
+        "\n",
+    );
 }
 
 function uptime() {
@@ -135,6 +168,24 @@ function print(text, className = "") {
     line.textContent = text;
     out.append(line);
     out.scrollTop = out.scrollHeight;
+    return line;
+}
+
+// The wish window (src/magic/magic.js) is a modal dialog of its own: while it is open this
+// terminal can't get any keystrokes. Inside a restyled version the parent page opens it.
+function startMagic(wish) {
+    if (availability === "off") return "magic: command not found. try 'help'.";
+    if (sandbox) {
+        sandbox.prompt(wish);
+        return null;
+    }
+    loadMagic()
+        .then((m) => {
+            m.setAvailability(availability);
+            m.open(wish);
+        })
+        .catch(() => print("the magic couldn't load. try reloading the page.", "text-ember"));
+    return null;
 }
 
 function run(raw) {
@@ -157,6 +208,7 @@ function run(raw) {
 if (out && input) {
     input.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter") {
+            ev.preventDefault(); // the Enter must not land in the wish window a command may open
             run(input.value);
             input.value = "";
         } else if (ev.key === "ArrowUp" && historyIndex > 0) {
@@ -179,6 +231,19 @@ if (out && input) {
     });
 }
 
+// The "make a wish" chip above the terminal.
+document.getElementById("restyle")?.addEventListener("click", () => startMagic(""));
+
+// A saved restyled version (index.html marks it pending): show it again.
+if (!sandbox && document.documentElement.dataset.magic === "pending") {
+    loadMagic()
+        .then((m) => {
+            m.restore();
+            magicStatus.then((s) => m.setAvailability(s));
+        })
+        .catch(() => delete document.documentElement.dataset.magic);
+}
+
 // Rack mode: hover works on desktop, a click (or Enter) pins it
 const rack = document.getElementById("rack");
 rack?.addEventListener("click", () => {
@@ -197,7 +262,10 @@ async function fetchRack() {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), RACK_TIMEOUT_MS);
     try {
-        const res = await fetch("/api/rack", { signal: ctrl.signal, cache: "no-store" });
+        const res = await fetch("/api/rack", {
+            signal: ctrl.signal,
+            cache: "no-store",
+        });
         if (!res.ok) return null;
         const data = await res.json();
         if (!validRack(data)) return null;
@@ -325,16 +393,6 @@ tl?.querySelectorAll("[data-filter]").forEach((chip) => {
     chip.addEventListener("click", () => {
         if (tl.dataset.show === chip.dataset.filter) delete tl.dataset.show;
         else tl.dataset.show = chip.dataset.filter;
-        tl.querySelectorAll("[data-filter]").forEach((c) =>
-            c.setAttribute("aria-pressed", String(c.dataset.filter === tl.dataset.show)),
-        );
+        tl.querySelectorAll("[data-filter]").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.filter === tl.dataset.show)));
     });
 });
-
-console.log(
-    "-----------------------------------------\n" +
-    "Welcome... to the secrets of the console!\n" +
-    "[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]][([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]((!![]+[])[+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+([][[]]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+!+[]]+(+[![]]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+!+[]]]+(!![]+[])[!+[]+!+[]+!+[]]+(+(!+[]+!+[]+!+[]+[+!+[]]))[(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([]+[])[([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]][([][[]]+[])[+!+[]]+(![]+[])[+!+[]]+((+[])[([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]+[])[+!+[]+[+!+[]]]+(!![]+[])[!+[]+!+[]+!+[]]]](!+[]+!+[]+!+[]+[!+[]+!+[]])+(![]+[])[+!+[]]+(![]+[])[!+[]+!+[]])()([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]][([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]((!![]+[])[+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+([][[]]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+!+[]]+([]+[])[(![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(!![]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(![]+[])[!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]()[+!+[]+[!+[]+!+[]]]+((![]+[])[+!+[]]+(![]+[])[!+[]+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+([][[]]+[])[+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+(!![]+[])[+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(+(+!+[]+[+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+[!+[]+!+[]]+[+[]])+[])[+!+[]]+(+(+!+[]+[+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+[!+[]+!+[]]+[+[]])+[])[+!+[]]+(+(+!+[]+[+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+[!+[]+!+[]]+[+[]])+[])[+!+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]]+[+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+[+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+([][[]]+[])[+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]]+[+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]]+[+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]]+[+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+([][[]]+[])[+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]]+[+[]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]]+([![]]+[][[]])[+!+[]+[+[]]]+(!![]+[])[+[]]+[+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]+!+[]+!+[]]+(!![]+[])[+[]]+[!+[]+!+[]+!+[]+!+[]+!+[]]+[+!+[]])[(![]+[])[!+[]+!+[]+!+[]]+(+(!+[]+!+[]+[+!+[]]+[+!+[]]))[(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([]+[])[([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]][([][[]]+[])[+!+[]]+(![]+[])[+!+[]]+((+[])[([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]+[])[+!+[]+[+!+[]]]+(!![]+[])[!+[]+!+[]+!+[]]]](!+[]+!+[]+!+[]+[+!+[]])[+!+[]]+(![]+[])[!+[]+!+[]]+([![]]+[][[]])[+!+[]+[+[]]]+(!![]+[])[+[]]]((!![]+[])[+[]])[([][(!![]+[])[!+[]+!+[]+!+[]]+([][[]]+[])[+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([![]]+[][[]])[+!+[]+[+[]]]+(!![]+[])[!+[]+!+[]+!+[]]+(![]+[])[!+[]+!+[]+!+[]]]()+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([![]]+[][[]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]](([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]][([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]((!![]+[])[+!+[]]+(!![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+([][[]]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+!+[]]+(![]+[+[]])[([![]]+[][[]])[+!+[]+[+[]]]+(!![]+[])[+[]]+(![]+[])[+!+[]]+(![]+[])[!+[]+!+[]]+([![]]+[][[]])[+!+[]+[+[]]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(![]+[])[!+[]+!+[]+!+[]]]()[+!+[]+[+[]]]+![]+(![]+[+[]])[([![]]+[][[]])[+!+[]+[+[]]]+(!![]+[])[+[]]+(![]+[])[+!+[]]+(![]+[])[!+[]+!+[]]+([![]]+[][[]])[+!+[]+[+[]]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(![]+[])[!+[]+!+[]+!+[]]]()[+!+[]+[+[]]])()[([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(![]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[])[+!+[]]+([][[]]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]((![]+[+[]])[([![]]+[][[]])[+!+[]+[+[]]]+(!![]+[])[+[]]+(![]+[])[+!+[]]+(![]+[])[!+[]+!+[]]+([![]]+[][[]])[+!+[]+[+[]]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(![]+[])[!+[]+!+[]+!+[]]]()[+!+[]+[+[]]])+[])[+!+[]])+([]+[])[(![]+[])[+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+([][[]]+[])[+!+[]]+(!![]+[])[+[]]+([][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]]+[])[!+[]+!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(![]+[])[!+[]+!+[]]+(!![]+[][(![]+[])[+[]]+(![]+[])[!+[]+!+[]]+(![]+[])[+!+[]]+(!![]+[])[+[]]])[+!+[]+[+[]]]+(!![]+[])[+!+[]]]()[+!+[]+[!+[]+!+[]]])())\n" +
-    "-----------------------------------------"
-);
-
