@@ -29,11 +29,11 @@ Contents:
 
 ## 1. What the visitor sees
 
-1. **Entry point.** A chip above the hero terminal says "✦ Don't like this page? Make a wish →" ("Restyle this page with a wish" on phones). Typing `magic` (or `wish`, `restyle`) in the terminal does the same.
-2. **Wish session in the terminal.** The prompt changes to `✦ wish >` and five suggestion chips appear. A one-time note says the text goes to an AI service through this site's server. `/undo`, `/redo`, `/reset`, `/help` and `/exit` work here too.
-3. **Progress.** While the spell is cast, the terminal (or the bar) shows live progress: brewing, then checking the spell, then polishing, plus "the spell fizzled, trying again" if a retry was needed.
-4. **The visitor's version.** The page switches to the new version. A sticky **Ember bar** sits at the top: "✦ You're seeing your own magical version of this page · N changes". It holds:
-   - an input for the next change;
+1. **Entry point.** A chip above the hero terminal says "✦ Don't like this page? Make a wish →" ("Restyle this page with a wish" on phones). Typing `magic` (or `wish`, `restyle`) in the terminal does the same; `magic make it pink` opens the window with the text filled in, but never casts it by itself.
+2. **The wish window.** The one place a wish is typed: a modal dialog ("✦ Make a wish"), a centred card on wide screens and a bottom sheet on phones. It has a text field, five idea chips, the fine print (the text goes to an AI service through this site's server) and **cast ✦**. Enter casts, Shift+Enter adds a line. While it is open, everything behind it (the page, the hero terminal, the visitor's version in the frame) is inert, so no keystroke can land anywhere else. Esc, × or a click on the backdrop closes it, and focus goes back to where the visitor came from (the chip, the terminal, the bar or the frame).
+3. **Progress and cancel.** While the spell is cast, the window shows one progress line (brewing, then checking the spell, then polishing, plus "the spell fizzled, trying again" if a retry was needed). The text field is disabled and a **cancel** button takes the focus; Esc cancels too. A cancelled wish changes nothing and keeps the text. On success the window closes and the new version shows.
+4. **The visitor's version.** The page switches to the new version. A sticky **Ember bar** sits at the top: "✦ Your own magical version · N changes" (one row of icons on phones). It holds:
+   - **✦ make a wish**, which opens the wish window again;
    - **undo** and **redo**;
    - **hold to compare**, which shows the original while held;
    - **reset to original**, which can itself be undone.
@@ -80,7 +80,7 @@ Inside the frame:
 
 - the page has an opaque origin and no network;
 - link clicks go to the parent page as messages, and the parent opens only links that are on the original page (or Jannes's `mailto:`);
-- typing `magic` in the frame's terminal, or clicking its chip, puts the cursor in the bar's input. It never submits anything by itself.
+- typing `magic` in the frame's terminal, or clicking its chip, opens the wish window in the parent page, prefilled. It never casts anything by itself, and the frame is inert while the window is open.
 
 **The soft check.** After the generated code runs, the frame looks for the CV's information in small pieces: intro sentences, facts, organisations, roles, dates, and the required links. It compares case-, space- and dash-insensitively, anywhere in the DOM, in any structure. Hidden counts as present. If pieces are missing on a fresh answer, the browser asks the model once, automatically, to put them back.
 
@@ -166,7 +166,7 @@ npm run dev:proxy              # page + proxy on http://localhost:3000 with the 
 ANTHROPIC_API_KEY=sk-ant-... node server/dev.mjs     # same, with the real model
 ```
 
-The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, upside down, reset, and "snake"/"game" (a playable snake game with touch controls that reveals one CV entry per cherry). It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it) and `drop the intro` (the frame's CV check catches it).
+The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, upside down, reset, and "snake"/"game" (a playable snake game with touch controls that reveals one CV entry per cherry). It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it), `drop the intro` (the frame's CV check catches it) and `slowly` (takes 4 extra seconds, for typing and cancelling while a wish brews).
 
 After changing classes in `src/index.html`, rebuild the CSS with `npx @tailwindcss/cli -i ./src/styles.css -o ./src/output.css`.
 
@@ -233,13 +233,14 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
   - `sandbox`: CSP and srcdoc order and escaping.
 - **E2E tests** (`test/e2e/run.mjs`):
   - the default page is untouched and the feature loads lazily;
-  - chip, then session, then version in the frame, then reload;
+  - chip, then the wish window (focus, Esc, focus return), then version in the frame, then reload;
+  - typing while the wish window is open or brewing never reaches the terminal (on the page and in the frame); cancel and Esc stop a brewing wish without changing anything;
   - the sandbox escape probe;
   - link routing;
   - undo, redo, reset (undoable) and compare;
   - malicious output rejected; the reviewer rejects a CV removal;
   - the missing-CV auto fix;
-  - the frame's terminal focuses the bar;
+  - the frame's terminal opens the wish window, prefilled, never cast;
   - canvas effects;
   - the watchdog and `?original`;
   - phone and desktop, light and dark, no horizontal scroll.
@@ -247,7 +248,7 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 ## 9. Resetting, escape hatches and the kill switch
 
 - **The visitor:**
-  - **reset to original** in the bar, or `/reset` in the terminal; this is undoable;
+  - **reset to original** in the bar; this is undoable;
   - or close the tab, since everything lives in sessionStorage;
   - or open `https://mlrjs.de/?original`, which always shows the untouched page.
 - **Broken or frozen version:** on reload, the watchdog shows the original page. A version that loads but misbehaves can be undone from the bar, which lives outside the frame and can't be touched by generated code.
@@ -258,10 +259,10 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 | Path | What |
 |---|---|
 | `src/index.html` | + restyle chip, parent CSP meta (`frame-src 'self'`), inline "pending" flag so a saved version doesn't flash the original |
-| `src/script.js` | + `magic`/`wish`/`restyle` commands, chip handler, terminal hooks, restore on load, link handling inside the sandbox |
+| `src/script.js` | + `magic`/`wish`/`restyle` commands, chip handler, restore on load, link handling inside the sandbox |
 | `src/magic/guard.js` | Hard checks, shared by browser and proxy |
 | `src/magic/sandbox.js` | Assets → srcdoc, CSP, bootstrap, iframe attributes |
-| `src/magic/magic.js` | Version stack, bar, NDJSON client, watchdog, terminal session |
+| `src/magic/magic.js` | Version stack, bar, wish window (modal dialog), NDJSON client with cancel, watchdog |
 | `server/magic-proxy.mjs` | HTTP proxy with all safeguards |
 | `server/lib/llm.mjs` | Author and reviewer prompts, schemas, Anthropic calls |
 | `server/lib/pipeline.mjs` | author → checks → reviewer → one retry |

@@ -16,10 +16,18 @@ import { CV_TEXT } from "../../server/lib/llm.mjs";
 const SHOTS = process.env.SHOTS || join(tmpdir(), "magic-e2e");
 mkdirSync(SHOTS, { recursive: true });
 
-const { server } = createDevServer(settingsFromEnv({ ALLOWED_ORIGINS: "http://127.0.0.1:3917", RATE_IP_PER_MIN: "100", RATE_IP_PER_DAY: "1000" }), {
-    llm: createMockLlm({ delayMs: 60 }),
-    log: () => {},
-});
+const { server } = createDevServer(
+    settingsFromEnv({
+        ALLOWED_ORIGINS: "http://127.0.0.1:3917",
+        RATE_IP_PER_MIN: "100",
+        RATE_GLOBAL_PER_MIN: "200",
+        RATE_IP_PER_DAY: "1000",
+    }),
+    {
+        llm: createMockLlm({ delayMs: 60 }),
+        log: () => {},
+    },
+);
 await new Promise((r) => server.listen(3917, "127.0.0.1", r));
 const BASE = "http://127.0.0.1:3917/";
 
@@ -34,7 +42,12 @@ async function test(name, fn) {
         console.log(`ok   ${name} (${Date.now() - t} ms)`);
     } catch (e) {
         results.push({ name, ok: false });
-        console.log(`FAIL ${name}\n     ${String(e.stack || e).split("\n").slice(0, 14).join("\n     ")}`);
+        console.log(
+            `FAIL ${name}\n     ${String(e.stack || e)
+                .split("\n")
+                .slice(0, 14)
+                .join("\n     ")}`,
+        );
     }
 }
 
@@ -57,32 +70,43 @@ const barText = (page, sel) => bar(page).evaluate((b, s) => b.shadowRoot.querySe
 const barClick = (page, sel) => bar(page).evaluate((b, s) => b.shadowRoot.querySelector(s).click(), sel);
 const sandboxFrame = (page) => page.frames().find((f) => f !== page.mainFrame());
 
+// Status lines: the wish window's while it is open, the bar's otherwise. Both are checked.
+const statusText = () => ["magic-bar", "magic-wish"].map((t) => document.querySelector(t)?.shadowRoot.querySelector(".status")?.textContent ?? "").join(" | ");
+
 async function waitStatus(page, re, timeout = 8000) {
-    await page.waitForFunction(
-        ([src]) => new RegExp(src).test(document.querySelector("magic-bar")?.shadowRoot.querySelector(".status")?.textContent ?? ""),
-        [re.source],
-        { timeout },
-    );
+    await page.waitForFunction(([src, fn]) => new RegExp(src).test(new Function(`return (${fn})()`)()), [re.source, statusText.toString()], { timeout });
 }
 
+const wishOpen = (page) => page.evaluate(() => !!document.querySelector("magic-wish")?.shadowRoot.querySelector("dialog").open);
+const waitWish = (page, open = true) => page.waitForFunction((o) => !!document.querySelector("magic-wish")?.shadowRoot.querySelector("dialog").open === o, open, { timeout: 8000 });
+// what the keyboard is on, through shadow roots
+const focused = (page) =>
+    page.evaluate(() => {
+        let a = document.activeElement;
+        while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+        return a ? `${a.tagName.toLowerCase()}${a.id ? "#" + a.id : ""}${a.className && typeof a.className === "string" ? "." + a.className.split(" ")[0] : ""}` : "";
+    });
+
+async function openWish(page) {
+    if (await bar(page).count()) await bar(page).locator(".wish").click();
+    else await page.click("#restyle");
+    await waitWish(page);
+}
+
+// Types a wish the way a visitor does: open the window, type, press Enter.
 async function prompt(page, text) {
-    if (await bar(page).count()) {
-        await bar(page).evaluate((b, t) => {
-            const i = b.shadowRoot.querySelector("input");
-            i.value = t;
-            b.shadowRoot.querySelector("form").requestSubmit();
-        }, text);
-    } else {
-        await page.fill("#term-in", text);
-        await page.press("#term-in", "Enter");
-    }
+    if (!(await wishOpen(page))) await openWish(page);
+    await page.locator("magic-wish textarea").fill(text);
+    await page.keyboard.press("Enter");
 }
 
 async function firstVersion(page, text = "make it dark and pink") {
-    await page.click("#restyle");
-    await page.waitForSelector("#term-sugg");
     await prompt(page, text);
-    await page.waitForSelector("iframe[sandbox]", { timeout: 8000 });
+    try {
+        await page.waitForSelector("iframe[sandbox]", { timeout: 8000 });
+    } catch (e) {
+        throw new Error(`no version for "${text}". status: ${await page.evaluate(statusText)} · window open: ${await wishOpen(page)}`);
+    }
     await page.waitForFunction(() => !sessionStorage.getItem("magic.boot"), null, { timeout: 8000 });
 }
 
@@ -101,14 +125,112 @@ await test("default page: chip visible, no bar, no frame, feature not loaded", a
     await ctx.close();
 });
 
-await test("chip opens a wish session in the terminal with suggestions", async () => {
-    const { ctx, page } = await open();
+await test("chip opens the wish window: modal, focused, ideas, Esc closes and focus goes back", async () => {
+    const { ctx, page, errors } = await open();
+    await page.focus("#restyle");
+    await page.keyboard.press("Enter");
+    await waitWish(page);
+    assert.equal(await focused(page), "textarea", "the wish input has the keyboard");
+    assert.equal(await page.locator("magic-wish .chips button").count(), 5);
+    assert.equal(await page.evaluate(() => document.querySelector("magic-wish").shadowRoot.querySelector("dialog").matches(":modal")), true);
+    assert.equal(await page.locator("#term-sugg").count(), 0, "no second wish surface in the terminal");
+    await shot(page, "02-wish-window-desktop-light");
+    await page.keyboard.press("Escape");
+    await waitWish(page, false);
+    assert.match(await focused(page), /^button#restyle/, "focus returns to the chip");
+    // the terminal command opens the same window, prefilled, and focus returns to the terminal
+    await page.fill("#term-in", "magic make it pink");
+    await page.press("#term-in", "Enter");
+    await waitWish(page);
+    assert.equal(await page.locator("magic-wish textarea").inputValue(), "make it pink");
+    assert.equal(await page.locator("iframe").count(), 0, "a prefilled wish is never cast on its own");
+    await page.locator("magic-wish .x").click();
+    await waitWish(page, false);
+    assert.match(await focused(page), /^input#term-in/);
+    assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
+    await ctx.close();
+});
+
+await test("typing while the wish window is open or brewing never reaches the terminal", async () => {
+    const { ctx, page, errors } = await open();
+    const term = () =>
+        page.evaluate(() => ({
+            value: document.getElementById("term-in").value,
+            out: document.getElementById("term-out").textContent,
+        }));
+    const before = await term();
+    await page.click("#term-in"); // the terminal had focus before
     await page.click("#restyle");
-    await page.waitForSelector("#term-sugg button");
-    assert.match(await page.textContent("#term-out"), /make a wish and this page transforms/);
-    assert.match(await page.textContent("#term-ps"), /wish/);
-    assert.equal(await page.locator("#term-sugg button").count(), 5);
-    await shot(page, "02-session-desktop-light");
+    await waitWish(page);
+    await page.keyboard.type("help whoami ls");
+    assert.equal(await page.locator("magic-wish textarea").inputValue(), "help whoami ls");
+    await page.locator("magic-wish textarea").fill("make it pink slowly");
+    await page.keyboard.press("Enter");
+    // brewing: one progress line, input disabled, cancel has focus
+    await page.waitForFunction(() => document.querySelector("magic-wish").shadowRoot.querySelector("form").hasAttribute("data-busy"));
+    assert.equal(await page.locator("magic-wish textarea").isDisabled(), true);
+    assert.equal(await focused(page), "button.cancel");
+    assert.ok(await page.locator("magic-wish .prog").isVisible());
+    await shot(page, "02b-wish-brewing-desktop-light");
+    await page.keyboard.type("whoami");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("ls");
+    await page.mouse.click(700, 500); // a click on the page behind lands on the backdrop
+    await page.mouse.click(120, 860);
+    await page.keyboard.type("help");
+    assert.equal(await wishOpen(page), true, "a backdrop click doesn't drop a brewing wish");
+    const after = await term();
+    assert.equal(after.value, before.value, "nothing typed reached the terminal input");
+    assert.equal(after.out, before.out, "the terminal printed nothing");
+    // Esc cancels the brewing wish (text kept), a second Esc closes
+    await page.keyboard.press("Escape");
+    await waitStatus(page, /cancelled/);
+    assert.equal(await wishOpen(page), true);
+    assert.equal(await page.locator("magic-wish textarea").inputValue(), "make it pink slowly");
+    assert.equal(await focused(page), "textarea");
+    await page.waitForTimeout(4500); // the cancelled answer would have arrived by now
+    assert.equal(await page.locator("iframe").count(), 0, "a cancelled wish changes nothing");
+    await page.keyboard.press("Escape");
+    await waitWish(page, false);
+    assert.match(await focused(page), /^button#restyle/);
+    assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
+    await ctx.close();
+});
+
+await test("with a version showing: the frame's terminal and keys stay out of the wish window", async () => {
+    const { ctx, page, errors } = await open();
+    await firstVersion(page);
+    const f = sandboxFrame(page);
+    const frameTerm = () =>
+        f.evaluate(() => ({
+            value: document.getElementById("term-in").value,
+            out: document.getElementById("term-out").textContent,
+        }));
+    // magic in the frame's terminal opens the parent's window, prefilled, never cast
+    await f.fill("#term-in", "magic make it green");
+    await f.press("#term-in", "Enter");
+    await waitWish(page);
+    assert.equal(await page.locator("magic-wish textarea").inputValue(), "make it green");
+    assert.match(await barText(page, ".count"), /1 change/);
+    const before = await frameTerm();
+    await page.locator("magic-wish textarea").fill("brutalist slowly");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector("magic-wish").shadowRoot.querySelector("form").hasAttribute("data-busy"));
+    await page.keyboard.type("whoami");
+    await page.mouse.click(400, 400);
+    await page.keyboard.type("ls");
+    assert.deepEqual(await frameTerm(), before, "nothing reached the frame's terminal");
+    // the bar's buttons are out of reach while brewing (modal), and undo/redo are off
+    assert.equal(await bar(page).locator(".undo").isDisabled(), true);
+    await page.locator("magic-wish .cancel").click();
+    await waitStatus(page, /cancelled/);
+    await page.locator("magic-wish textarea").fill("brutalist");
+    await page.keyboard.press("Enter");
+    await waitWish(page, false);
+    await waitStatus(page, /✦/);
+    assert.match(await barText(page, ".count"), /2 changes/);
+    assert.equal(await focused(page), "iframe", "focus goes back to the version it was opened from");
+    assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
     await ctx.close();
 });
 
@@ -159,7 +281,20 @@ await test("sandbox stops code that slips past the guard: storage, network, pare
     const { ctx, page } = await open();
     let popups = 0;
     page.on("popup", () => popups++);
-    await page.evaluate((js) => sessionStorage.setItem("magic.v2", JSON.stringify({ stack: [{ v: 2, css: "", html: "", js: "" }, { v: 2, css: "", html: "", js }], i: 1 })), PROBE);
+    await page.evaluate(
+        (js) =>
+            sessionStorage.setItem(
+                "magic.v2",
+                JSON.stringify({
+                    stack: [
+                        { v: 2, css: "", html: "", js: "" },
+                        { v: 2, css: "", html: "", js },
+                    ],
+                    i: 1,
+                }),
+            ),
+        PROBE,
+    );
     await page.reload();
     await page.waitForSelector("iframe[sandbox]");
     const f = sandboxFrame(page);
@@ -270,17 +405,6 @@ await test("missing CV parts trigger one automatic fix", async () => {
     await ctx.close();
 });
 
-await test("magic in the frame's terminal and chip focus the bar's prompt (never auto-submit)", async () => {
-    const { ctx, page } = await open();
-    await firstVersion(page);
-    const f = sandboxFrame(page);
-    await f.fill("#term-in", "magic make it green");
-    await f.press("#term-in", "Enter");
-    await page.waitForFunction(() => document.querySelector("magic-bar").shadowRoot.querySelector("input").value === "make it green");
-    assert.match(await barText(page, ".count"), /1 change/);
-    await ctx.close();
-});
-
 await test("effects: canvas snow runs inside the frame", async () => {
     const { ctx, page } = await open({ dark: true });
     await firstVersion(page, "make it snow, dark");
@@ -363,16 +487,32 @@ await test("phone: 'render this as a snake game' gives a playable touch game tha
     await ctx.close();
 });
 
-await test("phone: the bar has big tap targets and a 16px input (no zoom on focus)", async () => {
+await test("phone: one-row bar with big tap targets, wish window is a bottom sheet with a 16px input", async () => {
     const { ctx, page } = await open({ mobile: true });
-    await firstVersion(page, "upside down");
+    await page.tap("#restyle");
+    await waitWish(page);
+    const sheet = await page.locator("magic-wish dialog").boundingBox();
+    assert.ok(Math.abs(sheet.y + sheet.height - 664) <= 2 && sheet.width >= 389, `bottom sheet, full width (${JSON.stringify(sheet)})`);
+    assert.ok(parseFloat(await page.locator("magic-wish textarea").evaluate((t) => getComputedStyle(t).fontSize)) >= 16, "no zoom on focus");
+    const tap = await page.locator("magic-wish .cast").boundingBox();
+    assert.ok(tap.height >= 40, `cast is a real tap target (${tap.height})`);
+    await shot(page, "11a-wish-sheet-phone-light");
+    await page.locator("magic-wish textarea").fill("upside down");
+    await page.locator("magic-wish .cast").tap();
+    await waitWish(page, false);
+    await page.waitForSelector("iframe[sandbox]");
     const sizes = await bar(page).evaluate((b) => {
         const r = b.shadowRoot;
         const h = (s) => r.querySelector(s).getBoundingClientRect().height;
-        return { undo: h(".undo"), reset: h(".reset"), send: h(".send"), font: parseFloat(getComputedStyle(r.querySelector("input")).fontSize) };
+        return {
+            undo: h(".undo"),
+            reset: h(".reset"),
+            wish: h(".wish"),
+            bar: h(".row"),
+        };
     });
-    assert.ok(sizes.undo >= 36 && sizes.reset >= 36 && sizes.send >= 36, JSON.stringify(sizes));
-    assert.ok(sizes.font >= 16);
+    assert.ok(sizes.undo >= 36 && sizes.reset >= 36 && sizes.wish >= 36, JSON.stringify(sizes));
+    assert.ok(sizes.bar <= 60, `the bar's buttons fit one row on a phone (${sizes.bar}px)`);
     assert.ok(parseFloat(await page.evaluate(() => getComputedStyle(document.getElementById("term-in")).fontSize)) >= 16, "terminal input doesn't zoom either");
     await page.waitForTimeout(300);
     await shot(page, "11-flip-phone-light");
@@ -406,7 +546,9 @@ await test("the model's verbatim CV (CV_TEXT) matches the page", async () => {
             ...q("[data-c=org]").map(n),
             ...q("[data-c=role]").flatMap((e) => n(e).split(/\s+·\s+/)),
             ...q("[data-c=tags] a").map(n),
-            ...q("a[href]:not([data-c=tags] a)").map((a) => a.getAttribute("href")).filter((h) => /^(https?:|mailto:|impressum|datenschutz)/.test(h) && !/k3s\.io|512kb/.test(h)),
+            ...q("a[href]:not([data-c=tags] a)")
+                .map((a) => a.getAttribute("href"))
+                .filter((h) => /^(https?:|mailto:|impressum|datenschutz)/.test(h) && !/k3s\.io|512kb/.test(h)),
         ];
     });
     for (const p of pieces) assert.ok(CV_TEXT.includes(p), `CV_TEXT is missing "${p}" (update server/lib/llm.mjs)`);
@@ -443,7 +585,11 @@ await test("light and dark: the wish carries the scheme, the version follows the
     assert.equal(bodies[0].device.dark, false);
     const f = sandboxFrame(page);
     await f.waitForSelector("#bar .drink");
-    const colours = () => f.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, fg: getComputedStyle(document.body).color }));
+    const colours = () =>
+        f.evaluate(() => ({
+            bg: getComputedStyle(document.body).backgroundColor,
+            fg: getComputedStyle(document.body).color,
+        }));
     const light = await colours();
     await shot(page, "15-cocktail-desktop-light");
     await page.emulateMedia({ colorScheme: "dark" }); // the visitor switches the OS theme while looking at it
@@ -454,7 +600,10 @@ await test("light and dark: the wish carries the scheme, the version follows the
     await shot(page, "16-cocktail-desktop-dark");
     // contrast stays readable in both
     const lum = (c) => {
-        const [r, g, b] = c.match(/\d+/g).map(Number).map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        const [r, g, b] = c
+            .match(/\d+/g)
+            .map(Number)
+            .map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const ratio = ({ bg, fg }) => (Math.max(lum(bg), lum(fg)) + 0.05) / (Math.min(lum(bg), lum(fg)) + 0.05);

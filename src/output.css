@@ -1246,9 +1246,6 @@
     .sm\:px-8 {
       padding-inline: calc(var(--spacing) * 8);
     }
-    .sm\:py-1 {
-      padding-block: var(--spacing);
-    }
     .sm\:py-24 {
       padding-block: calc(var(--spacing) * 24);
     }

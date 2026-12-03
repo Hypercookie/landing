@@ -12,7 +12,6 @@ import { loadAssets, buildSrcdoc, createFrame } from "./sandbox.js";
 const API = "/api/magic";
 const KEY = "magic.v2";
 const BOOT = "magic.boot";
-const NOTICE = "magic.notice";
 const MAX_STACK = 30;
 const TIMEOUT_MS = 160000;
 const ALIVE_MS = 6000;
@@ -21,7 +20,6 @@ export const SUGGESTIONS = ["make it brutalist", "90s newspaper", "a snake game 
 
 let stack = [emptyVersion()];
 let index = 0;
-let term = null;
 let busy = false;
 let bar = null;
 let frame = null;
@@ -122,7 +120,7 @@ export function reset() {
 // ---------------------------------------------------------------------------------------------
 // Showing a version: the original page, or the frame on top of it.
 
-const pageParts = () => [...document.body.children].filter((el) => el !== bar && el !== frame && el.tagName !== "SCRIPT");
+const pageParts = () => [...document.body.children].filter((el) => el !== bar && el !== frame && el.tagName !== "MAGIC-WISH" && el.tagName !== "SCRIPT");
 
 function setMode(mode) {
     const html = document.documentElement;
@@ -158,8 +156,7 @@ async function show() {
     if (current() !== v) return; // something newer came in while loading
     if (!frame) {
         frame = createFrame();
-        frame.style.cssText =
-            "position:fixed;left:0;right:0;bottom:0;width:100%;border:0;margin:0;padding:0;z-index:2147482000;background:#ede8df;color-scheme:light dark;display:block";
+        frame.style.cssText = "position:fixed;left:0;right:0;bottom:0;width:100%;border:0;margin:0;padding:0;z-index:2147482000;background:#ede8df;color-scheme:light dark;display:block";
         bar.after(frame);
         placeFrame();
         paintFrame();
@@ -203,7 +200,7 @@ addEventListener("message", (e) => {
         if (!errorShown) status(`a script in this version failed: ${String(d.msg).slice(0, 120)}`, "error");
         errorShown = true;
     } else if (d.t === "link") openLink(d.url);
-    else if (d.t === "prompt") focusPrompt(typeof d.text === "string" ? d.text.slice(0, LIMITS.prompt) : "");
+    else if (d.t === "prompt") open(typeof d.text === "string" ? d.text.slice(0, LIMITS.prompt) : "", frame);
     else if (d.t === "check" && Array.isArray(d.missing)) onCheck(d.missing.filter((i) => Number.isInteger(i) && i >= 0 && i < assets.expected.length));
 });
 
@@ -222,39 +219,39 @@ function onCheck(missing) {
                 texts.slice(0, 16).join("\n- ") +
                 "\nPut them back verbatim, wherever they fit your design (or simply keep the original elements hidden in the DOM). Keep the rest of the design.",
         });
-    } else status(`heads up: ${texts.length} part${texts.length === 1 ? " of the CV is" : "s of the CV are"} missing in this version. undo or reset brings ${texts.length === 1 ? "it" : "them"} back.`, "error");
+    } else
+        status(
+            `heads up: ${texts.length} part${texts.length === 1 ? " of the CV is" : "s of the CV are"} missing in this version. undo or reset brings ${texts.length === 1 ? "it" : "them"} back.`,
+            "error",
+        );
 }
 
 // ---------------------------------------------------------------------------------------------
-// The bar. In a shadow root with fixed brand colours, in this page (outside the frame).
+// The bar. In a shadow root with fixed brand colours, in this page (outside the frame). It only
+// shows state and buttons: wishes are typed in the wish window below, never in the bar.
 
 const BAR_CSS = `
 :host{all:initial;position:sticky;top:0;z-index:2147483000;display:block}
 *{box-sizing:border-box}
-.bar{background:#ff5a1f;color:#0b0d12;font:500 12px/1.4 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;padding:8px 16px;text-align:left}
+.bar{background:#ff5a1f;color:#0b0d12;font:500 12px/1.4 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;padding:6px 16px;text-align:left}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;max-width:1152px;margin:0 auto}
-.msg{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.msg{display:flex;gap:6px;align-items:center;white-space:nowrap;margin-right:auto}
 .short{display:none}
-form{display:flex;flex:1 1 260px;min-width:0;gap:6px;align-items:center;background:#0b0d12;border-radius:999px;padding:3px 3px 3px 12px}
-input{all:unset;flex:1;min-width:0;color:#ede8df;font:inherit;font-size:13px;padding:4px 0}
-input::placeholder{color:#9ca3af}
-.send{background:#ff5a1f;color:#0b0d12;text-decoration:none;padding:4px 12px}
-.send:hover{background:#ede8df}
 .tools{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
 button{all:unset;cursor:pointer;padding:4px 10px;border-radius:999px;color:#0b0d12;text-decoration:underline;text-underline-offset:3px;font:inherit;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 button:hover{background:rgba(11,13,18,.12)}
-button:focus-visible,input:focus-visible{outline:2px solid #ede8df;outline-offset:2px}
-.tools button:focus-visible{outline-color:#0b0d12}
+button:focus-visible{outline:2px solid #0b0d12;outline-offset:2px}
 button[disabled]{opacity:.45;cursor:default;background:none}
-button.reset{background:#0b0d12;color:#ede8df;text-decoration:none}
-button.reset:hover{background:#1b1f2a}
-button.reset[disabled]{background:#0b0d12}
+button.solid{background:#0b0d12;color:#ede8df;text-decoration:none;margin-left:4px}
+button.solid:hover{background:#1b1f2a}
+button.solid[disabled]{background:#0b0d12}
 button[aria-pressed=true]{background:#0b0d12;color:#ede8df;text-decoration:none}
 .status{max-width:1152px;margin:4px auto 0;min-height:0}
 .status:empty{display:none}
 .status.error{font-weight:700}
-@media (max-width:639px){.long{display:none}.short{display:inline}.count{display:none}button .short{font-size:16px;line-height:1}.bar{padding:6px 10px 8px}.row{gap:4px 6px}.msg{flex:1 1 auto}form{order:3;flex-basis:100%;padding:3px 3px 3px 14px}.tools{margin-left:auto;gap:0}button{padding:8px 8px}}
-@media (pointer:coarse){input{font-size:16px;padding:6px 0}button{min-height:20px;padding:8px 10px}.send{padding:8px 16px}}
+@media (max-width:639px){.long{display:none}.short{display:inline}.count{display:none}button .short.icon{font-size:16px;line-height:1}.bar{padding:4px 8px}.row{gap:4px}.tools{gap:0;flex-wrap:nowrap}button{padding:8px 7px}button.solid{padding:8px 10px;margin-left:2px}}
+@media (pointer:coarse){button{min-height:20px;padding:8px 10px}}
+@media (pointer:coarse) and (max-width:639px){button{padding:8px 7px}}
 `;
 
 function renderBar() {
@@ -271,21 +268,14 @@ function renderBar() {
         const root = bar.attachShadow({ mode: "open" });
         root.innerHTML =
             `<style>${BAR_CSS}</style><div class="bar"><div class="row">` +
-            `<span class="msg">✦ <span class="long">You're seeing your own magical version of this page</span><span class="short">your version</span><span class="count"></span></span>` +
-            `<form><input name="p" maxlength="${LIMITS.prompt}" autocomplete="off" placeholder="make a wish…" aria-label="Describe a change to this page"><button class="send" type="submit">cast ✦</button></form>` +
-            `<span class="tools"><button class="undo" type="button" aria-label="undo"><span class="long">undo</span><span class="short" aria-hidden="true">↶</span></button><button class="redo" type="button" aria-label="redo"><span class="long">redo</span><span class="short" aria-hidden="true">↷</span></button>` +
+            `<span class="msg">✦ <span class="long">Your own magical version</span><span class="short">your version</span><span class="count"></span></span>` +
+            `<span class="tools"><button class="undo" type="button" aria-label="undo"><span class="long">undo</span><span class="short icon" aria-hidden="true">↶</span></button><button class="redo" type="button" aria-label="redo"><span class="long">redo</span><span class="short icon" aria-hidden="true">↷</span></button>` +
             `<button class="cmp" type="button" aria-pressed="false" title="Hold to see the original page"><span class="long">hold to compare</span><span class="short">compare</span></button>` +
-            `<button class="reset" type="button" title="Reset to the original page"><span class="long">break the spell</span><span class="short">reset</span></button></span>` +
+            `<button class="wish solid" type="button" aria-haspopup="dialog">✦ <span class="long">make a wish</span><span class="short">wish</span></button>` +
+            `<button class="reset solid" type="button" title="Reset to the original page"><span class="long">break the spell</span><span class="short">reset</span></button></span>` +
             `</div><div class="status" role="status" aria-live="polite"></div></div>`;
         const $ = (s) => root.querySelector(s);
-        $("form").addEventListener("submit", (e) => {
-            e.preventDefault();
-            const p = $("input").value.trim();
-            if (p && !busy) {
-                $("input").value = "";
-                send(p);
-            }
-        });
+        $(".wish").addEventListener("click", () => open());
         $(".undo").addEventListener("click", () => undo() && status("went back a step."));
         $(".redo").addEventListener("click", () => redo() && status("forward a step again."));
         $(".reset").addEventListener("click", () => reset() && status("spell broken: back to the original page. undo brings your version back."));
@@ -314,82 +304,205 @@ function renderBar() {
     root.querySelector(".redo").disabled = busy || index >= stack.length - 1;
     root.querySelector(".reset").disabled = busy || isEmpty(current());
     root.querySelector(".cmp").disabled = !frame && isEmpty(current());
-    root.querySelector(".send").disabled = busy;
-    root.querySelector("input").disabled = busy;
 }
 
+// ---------------------------------------------------------------------------------------------
+// The wish window: the one place a wish is typed. A native modal <dialog> (in a shadow root, like
+// the bar): while it is open the rest of the page, the frame and the hero terminal are inert, so
+// no keystroke can reach them. Esc closes it (or cancels a wish that is brewing), and focus goes
+// back to where it came from. A centred card on wide screens, a bottom sheet on phones.
+
+const WISH_CSS = `
+:host{all:initial}
+*{box-sizing:border-box}
+dialog{--bg:#ede8df;--fg:#0b0d12;--soft:#4b5563;--line:rgba(11,13,18,.2);--field:#fff;color-scheme:light;
+ border:0;padding:20px;margin:auto;width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;
+ border-radius:24px;background:var(--bg);color:var(--fg);font:500 14px/1.45 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){dialog{--bg:#1b1f2a;--fg:#ede8df;--soft:#9ca3af;--line:rgba(237,232,223,.22);--field:#0b0d12;color-scheme:dark}}
+dialog::backdrop{background:rgba(11,13,18,.6)}
+form{display:grid;gap:12px;margin:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-6px -8px -4px 0}
+h2{margin:0;font-size:18px;font-weight:700}
+h2 b{color:#ff5a1f;font-weight:inherit}
+p{margin:0;color:var(--soft);font-size:13px}
+textarea{appearance:none;display:block;width:100%;min-height:60px;max-height:30vh;margin:0;border-radius:16px;background:var(--field);border:2px solid #ff5a1f;padding:12px 14px;color:var(--fg);font:inherit;font-size:16px;line-height:1.4;resize:none;outline:none;field-sizing:content}
+textarea::placeholder{color:var(--soft);opacity:1}
+textarea:focus-visible{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}
+textarea:disabled{opacity:.6}
+button{appearance:none;border:0;margin:0;background:none;color:inherit;font:inherit;cursor:pointer;border-radius:999px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--line);padding:6px 12px;font-size:12px}
+.chips button:hover{border-color:#ff5a1f}
+.x{width:40px;height:40px;font-size:22px;line-height:1;color:var(--soft)}
+.x:hover{color:var(--fg);background:var(--line)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.fine{font-size:11px;color:var(--soft)}
+.cast{background:#ff5a1f;color:#0b0d12;padding:10px 18px;white-space:nowrap;font-weight:700}
+.cast:hover{background:var(--fg);color:var(--bg)}
+.cancel{border:1px solid var(--fg);padding:9px 16px;white-space:nowrap}
+.cancel:hover{background:var(--line)}
+.prog{display:none;align-items:center;gap:10px;background:#0b0d12;color:#ede8df;border-radius:16px;padding:12px 14px}
+.status{font-size:12px}
+.status:empty{display:none}
+.status.error{font-weight:700;border-left:3px solid #ff5a1f;padding-left:8px}
+.cancel,[data-busy] .chips,[data-busy] .cast{display:none}
+[data-busy] .prog{display:flex}
+[data-busy] .cancel{display:inline-block}
+@media (max-width:639px){
+ dialog{margin:auto 0 0;width:100%;max-height:calc(100dvh - 8px);border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+ .foot{flex-wrap:wrap}
+ .cast,.cancel{margin-left:auto}
+}
+@media (pointer:coarse){.chips button{padding:10px 14px}.x{width:44px;height:44px}.cast,.cancel{padding:12px 20px}}
+`;
+
+let wish = null; // { dialog, $ }
+let returnTo = null;
+let ctrl = null; // the running request, for cancel
+let cancelled = false;
+
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function deepActive() {
+    let a = document.activeElement;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    return a;
+}
+
+function buildWish() {
+    const host = document.createElement("magic-wish");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML =
+        `<style>${WISH_CSS}</style><dialog aria-labelledby="t" aria-describedby="d"><form novalidate>` +
+        `<div class="head"><h2 id="t"><b>✦</b> Make a wish</h2><button type="button" class="x" aria-label="Close">×</button></div>` +
+        `<p id="d">Describe how this page should look: a theme, a layout, animations, even a game. Only you see it, and you can undo it any time.</p>` +
+        `<textarea name="p" rows="2" maxlength="${LIMITS.prompt}" enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. turn it into a cocktail menu" aria-label="Your wish"></textarea>` +
+        `<div class="chips" role="group" aria-label="Ideas">${SUGGESTIONS.map((s) => `<button type="button">${esc(s)}</button>`).join("")}</div>` +
+        `<div class="prog" aria-hidden="true"><span class="ptext">brewing…</span></div>` +
+        `<div class="status" role="status" aria-live="polite"></div>` +
+        `<div class="foot"><span class="fine">sent to an AI service through this site's server. don't type personal data.</span>` +
+        `<button type="submit" class="cast">cast ✦</button><button type="button" class="cancel">cancel</button></div>` +
+        `</form></dialog>`;
+    const $ = (s) => root.querySelector(s);
+    const dialog = $("dialog");
+    const text = $("textarea");
+    $("form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        cast();
+    });
+    text.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            cast();
+        }
+    });
+    $(".x").addEventListener("click", () => close());
+    $(".cancel").addEventListener("click", () => cancel());
+    for (const b of root.querySelectorAll(".chips button"))
+        b.addEventListener("click", () => {
+            text.value = b.textContent;
+            cast();
+        });
+    // Esc: cancels a brewing wish first, closes otherwise.
+    dialog.addEventListener("cancel", (e) => {
+        if (busy) {
+            e.preventDefault();
+            cancel();
+        }
+    });
+    dialog.addEventListener("close", () => {
+        if (busy) cancel(); // closed while brewing (e.g. Esc pressed twice): nothing may change behind the visitor's back
+        const t = returnTo;
+        returnTo = null;
+        const usable = (el) => el?.isConnected && !el.closest?.("[inert]") && !el.disabled && el.getClientRects().length;
+        if (usable(t)) t.focus({ preventScroll: true });
+        else bar?.shadowRoot.querySelector(".wish").focus({ preventScroll: true });
+    });
+    // A click on the backdrop closes it (only when nothing is brewing).
+    dialog.addEventListener("click", (e) => {
+        if (e.target !== dialog || busy) return;
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+    });
+    document.body.append(host);
+    return { dialog, $ };
+}
+
+function renderWish() {
+    if (!wish) return;
+    const { $ } = wish;
+    $("form").toggleAttribute("data-busy", busy);
+    $("textarea").disabled = busy;
+}
+
+// Opens the wish window, optionally prefilled. `from` is where focus goes back to afterwards.
+export function open(text = "", from = null) {
+    wish ??= buildWish();
+    const { dialog, $ } = wish;
+    if (!dialog.open) {
+        returnTo = from ?? deepActive();
+        if (!busy) setStatus("");
+        dialog.showModal();
+    }
+    if (text && !busy) $("textarea").value = String(text).slice(0, LIMITS.prompt);
+    renderWish();
+    if (busy) $(".cancel").focus();
+    else {
+        const t = $("textarea");
+        t.focus();
+        t.setSelectionRange(t.value.length, t.value.length);
+    }
+}
+
+export function close() {
+    if (wish?.dialog.open) wish.dialog.close();
+}
+
+export const isOpen = () => !!wish?.dialog.open;
+
+function cast() {
+    const p = wish.$("textarea").value.trim();
+    if (busy) return;
+    if (!p) {
+        setStatus("type a wish first, or pick one of the ideas.");
+        wish.$("textarea").focus();
+        return;
+    }
+    send(p);
+}
+
+export function cancel() {
+    if (!busy || !ctrl) return false;
+    cancelled = true;
+    ctrl.abort();
+    return true;
+}
+
+function setStatus(text, kind = "") {
+    const el = wish?.$(".status");
+    if (!el) return;
+    el.textContent = text;
+    el.className = `status ${kind}`;
+}
+
+// Messages go to the wish window while it is open, to the bar otherwise.
 function status(text, kind = "") {
+    if (isOpen()) return setStatus(text, kind);
     if (bar) {
         const el = bar.shadowRoot.querySelector(".status");
         el.textContent = text;
         el.className = `status ${kind}`;
     }
-    if (term && !frame) say(text, kind === "error" ? "text-ember" : "text-steel");
 }
 
-function focusPrompt(text) {
-    if (!bar) return;
-    const input = bar.shadowRoot.querySelector("input");
-    if (text) input.value = text;
-    input.focus();
-}
-
-// ---------------------------------------------------------------------------------------------
-// Terminal session (on the original page, before there is a version)
-
-const say = (text, cls = "") => term?.print(text, cls);
-
-export function enter(t, oneShot) {
-    term = t;
-    if (frame) return focusPrompt(oneShot ?? "");
-    if (!term.inSession()) {
-        term.setSession(true);
-        say("✦ make a wish and this page transforms, just for you, in this tab. anything goes: looks, layouts, animations, games. the CV stays the CV.");
-        say("describe your wish, or pick one below. /undo, /redo, /reset, /exit, /help.", "text-steel");
-        if (!store.get(NOTICE)) {
-            say("note: what you type is sent to an AI service through this site's server. don't type personal data.", "text-steel");
-            store.set(NOTICE, "1");
-        }
-        term.suggestions(SUGGESTIONS, (s) => term.submit(s));
+function progress(text) {
+    if (wish) wish.$(".ptext").textContent = text;
+    if (!isOpen() && bar) {
+        const el = bar.shadowRoot.querySelector(".status");
+        el.textContent = text;
+        el.className = "status";
     }
-    if (oneShot) send(oneShot);
-}
-
-function exit() {
-    term.setSession(false);
-    term.suggestions([]);
-    say("bye. type 'magic' to come back.", "text-steel");
-}
-
-export function handle(line) {
-    const cmd = line.trim();
-    if (!cmd) return;
-    const word = cmd.replace(/^\//, "").toLowerCase();
-    if (cmd.startsWith("/") || ["exit", "quit", "q", "undo", "redo", "reset", "help"].includes(word)) {
-        switch (word.split(/\s+/)[0]) {
-            case "undo":
-                return say(undo() ? "went back a step." : "nothing to undo.");
-            case "redo":
-                return say(redo() ? "forward a step again." : "nothing to redo.");
-            case "reset":
-                return say(reset() ? "back to the original page." : "this is already the original page.");
-            case "exit":
-            case "quit":
-            case "q":
-                return exit();
-            case "help":
-                return say(
-                    "wish for anything, e.g. 'make it look like a 90s newspaper' or 'turn the CV into a snake game'.\n" +
-                        "  /undo /redo    step through your versions\n" +
-                        "  /reset         back to the original page (undoable)\n" +
-                        "  /exit          back to the normal terminal\n" +
-                        "add ?original to the address to see the untouched page any time.",
-                );
-            default:
-                return say(`${cmd}: unknown. try /help.`, "text-ember");
-        }
-    }
-    return send(cmd);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -420,25 +533,21 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
     if (busy) return status("still working on the last one…");
     if (prompt.length > LIMITS.prompt) return status(`that's a bit long. keep it under ${LIMITS.prompt} characters.`, "error");
     busy = true;
+    cancelled = false;
     renderBar();
-    term?.suggestions([]);
+    renderWish();
+    if (isOpen()) {
+        setStatus("brewing your wish… esc or cancel stops it.");
+        wish.$(".cancel").focus();
+    }
     const frames = ["✦", "✧", "✶", "✧"];
     const started = Date.now();
     let stage = "brewing";
     let f = 0;
-    const line = !frame ? term?.print("", "text-steel") : null;
-    const tick = () => {
-        const text = `${frames[++f % frames.length]} ${stage}… ${Math.floor((Date.now() - started) / 1000)}s`;
-        if (line) line.textContent = text;
-        if (bar) {
-            const el = bar.shadowRoot.querySelector(".status");
-            el.textContent = text;
-            el.className = "status";
-        }
-    };
+    const tick = () => progress(`${frames[++f % frames.length]} ${stage}… ${Math.floor((Date.now() - started) / 1000)}s`);
     tick();
     const timer = setInterval(tick, 250);
-    const ctrl = new AbortController();
+    ctrl = new AbortController();
     const abort = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     let result = null;
     let failure = null;
@@ -484,22 +593,32 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
             if (!result && !failure) failure = "the answer got cut off. try again.";
         }
     } catch (e) {
-        failure = e.name === "AbortError" ? "the spell took too long. try again." : "can't reach the magic. are you offline?";
+        failure = e.name === "AbortError" ? (cancelled ? null : "the spell took too long. try again.") : "can't reach the magic. are you offline?";
     } finally {
         clearInterval(timer);
         clearTimeout(abort);
-        line?.remove();
+        ctrl = null;
         busy = false;
         renderBar();
+        renderWish();
+        if (isOpen()) wish.$("textarea").focus();
+    }
+    if (cancelled) {
+        cancelled = false;
+        if (!bar && !isOpen()) return;
+        return status("cancelled. nothing changed.");
     }
     if (failure) return status(failure, "error");
     const next = result.version;
     if (checkVersion(next).length) return status("that spell came back broken. nothing changed.", "error");
     const note = cleanNote(result.note);
-    if (term && !frame) say(`✦ ${note || "done."}`);
     const same = next.css === base.css && next.html === base.html && next.js === base.js;
     if (same && !replace) return status(note || "nothing changed.");
     nudge = feedback ? null : { prompt, base };
+    if (isOpen()) {
+        wish.$("textarea").value = "";
+        close();
+    }
     await commit(next, { replace });
     status(note ? `✦ ${note}` : "✦ here's your version.");
 }
@@ -507,8 +626,7 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
 // ---------------------------------------------------------------------------------------------
 // On page load with a saved version (index.html sets data-magic="pending").
 
-export function restore(t) {
-    term = t ?? term;
+export function restore() {
     load();
     if (new URLSearchParams(location.search).has("original")) {
         setMode(null);
@@ -528,6 +646,13 @@ export function restore(t) {
     show();
 }
 
-export const _test = { get stack() { return stack; }, get index() { return index; } };
+export const _test = {
+    get stack() {
+        return stack;
+    },
+    get index() {
+        return index;
+    },
+};
 
 load();

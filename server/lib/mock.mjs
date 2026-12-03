@@ -53,6 +53,8 @@ export function createMockLlm({ delayMs = 300 } = {}) {
     return {
         author: async (input, onProgress) => {
             await wait();
+            // "slowly" takes a few seconds, so tests can type and cancel while a wish brews
+            if (/\bslowly\b/i.test(input.prompt ?? "")) await new Promise((r) => setTimeout(r, 4000));
             const data = mockAuthor(input);
             onProgress?.(JSON.stringify(data).length);
             return { data, usage };
