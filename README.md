@@ -105,7 +105,9 @@ This layer protects the site, the API key and the visitor.
 | `eval` and string-to-code | The CSP has no `'unsafe-eval'`. `guard.js` also rejects `eval`, `new Function` and string timers early. |
 | Popups, top navigation, phishing forms | The sandbox has no `allow-popups`, `allow-top-navigation` or `allow-forms`, and the CSP has `form-action 'none'`. `guard.js` rejects `<form>`, `<iframe>`, `<script>`, `<meta>`, password inputs and external URLs. |
 | Camera, microphone, location, payment and similar | The `allow=` attribute sets every powerful feature to `'none'`. |
-| Generated code hides or fakes the "modified" bar, or presses its buttons | The bar lives in the parent page (shadow DOM, fixed brand colours), outside the frame. Frame messages are untrusted: the parent checks `event.source` and the message shape and only does safe things (open an allow-listed link, focus the input). |
+| Generated code hides or fakes the "modified" bar, or presses its buttons | The bar and the wish window live in the parent page (shadow DOM, fixed brand colours), outside the frame, so no CSS or JS in a version reaches them (z-index, `pointer-events`, removed nodes and swallowed keys stay inside the frame). Frame messages are untrusted: the parent checks `event.source`, the message shape and a random per-render key that only the bootstrap knows (its script element removes itself), and only does safe things (open an allow-listed link, open the wish window). |
+| Generated code floods links or keeps reopening the wish window | Opening a link or the wish window needs a real click or key press inside the frame (one action per gesture, checked in the bootstrap's private closure) and user activation in the parent, at most one per second, and nothing while the wish window is open. |
+| Generated code steals the keyboard while the visitor types a wish | The frame is inert behind the modal window. If it still pulls focus into its own window, the keyboard goes back to the wish field and the frame is stopped (an empty document) until the window closes, then rendered again. |
 | A version freezes the tab | Watchdog: before rendering, `magic.boot` is set in sessionStorage, and the frame clears it when it has loaded. If it is still set on the next page load, the original page is shown instead (redo brings the version back). `?original` always shows the untouched page. |
 | One visitor affects others | Versions exist only in that visitor's tab (sessionStorage). The server stores nothing. |
 
@@ -243,6 +245,7 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
   - link routing;
   - undo, redo, reset (undoable) and compare;
   - malicious output rejected; the reviewer rejects a CV removal;
+  - a hostile version (full-screen layer at the top z-index, `pointer-events:none`, page removed, keys swallowed, focus stealing, link and wish-window floods) can't break the bar or the wish window;
   - the missing-CV auto fix;
   - the frame's terminal opens the wish window, prefilled, never cast;
   - canvas effects;

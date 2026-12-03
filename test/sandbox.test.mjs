@@ -26,3 +26,12 @@ test("srcdoc: generated code can't close its own element", () => {
     assert.ok(!html.includes("</style><script>alert(1)"));
     assert.ok(!html.includes("'</script><img"));
 });
+
+test("bootstrap: per-render key on every message, script removes itself, links and the wish window need a gesture", () => {
+    const html = buildSrcdoc({ body: "", bodyClass: "", htmlClass: "", css: "", script: "", expected: [] }, { v: 2, css: "", html: "", js: "" }, "https://mlrjs.de", "k3y");
+    assert.match(html, /KEY = "k3y"/);
+    assert.match(html, /magicSandbox: 1, k: KEY/);
+    assert.match(html, /document\.currentScript\.remove\(\)/);
+    assert.match(html, /url\.length < 2000 && allowed\(\)/);
+    assert.match(html, /prompt: \(text\) => \{ if \(allowed\(\)\)/);
+});

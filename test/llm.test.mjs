@@ -62,3 +62,10 @@ test("fencing escapes only this message's own tags, never the html's closing tag
     assert.ok(r.includes("<h1>Hi</h1>"));
     assert.match(AUTHOR_SYSTEM, /raw HTML, not a JS string: write <\/tag>, never <\\\/tag>/);
 });
+
+test("games must present the CV, not hide it behind a button", () => {
+    assert.match(AUTHOR_SYSTEM, /The CV is the content of whatever you build/);
+    assert.match(AUTHOR_SYSTEM, /only behind a "show the CV" button or after game over is a failed wish/);
+    assert.match(REVIEW_SYSTEM, /5\. The CV is not part of the experience/);
+    assert.match(REVIEW_SYSTEM, /Themed rebuilds that present the CV \(a menu, a newspaper, a desktop\) are fine/);
+});

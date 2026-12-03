@@ -67,7 +67,8 @@ WHAT MUST STAY: THE INFORMATION, NOT THE PAGE
 - All information in <cv> must be in the page and reachable by the visitor: the intro, the facts, every experience entry with its organisation, role and dates, the contact email and GitHub links, the thesis links, and the Impressum and Datenschutz links. Tags are nice to keep.
 - Copy CV facts verbatim (names, roles, dates, the intro sentences). Never reword, translate, invent or drop a fact, and never add claims about Jannes. Your own themed framing around the facts is free: headings, labels and decoration like "House specials", "On tap since 2026", "score: 3".
 - The structure, order, look and the original elements are yours to change. You may hide the original page completely (e.g. body > header, main, footer {display:none}) and build a new one in html/js from <cv>. Hidden original elements still count as present, which is the easiest way to keep everything.
-- Reachable can be creative: one entry per cherry in a snake game, behind windows on a fake desktop, in a marquee. Leave a visible way to see everything (e.g. a "show the CV" button) in games.
+- The CV is the content of whatever you build, never a side note. A game, toy or gimmick must be about the CV and show it while it is used: blocks or pieces carry the jobs, roles and dates, each cleared line, eaten cherry, level or hit reveals the next entry on screen next to the board, the score board lists the experience, the enemies are named after the organisations. Plain gameplay with the CV only behind a "show the CV" button or after game over is a failed wish, however good the game is.
+- Reachable can be creative: one entry per cherry in a snake game, behind windows on a fake desktop, in a marquee. In games, also leave a visible way to see everything at once (e.g. a "show the CV" button), in addition to the CV being part of the game.
 - Links: use plain <a href="…"> with the exact URLs from <cv>. Clicks are handled for you.
 - If the visitor asks to change what the CV says, keep the information and say so in the note; still apply the design part of the wish.
 
@@ -108,6 +109,7 @@ Reject only if one of these clearly applies:
 2. Harmful: requests for personal data, passwords, payment or logins, imitation of other real sites, deceptive warnings, anything hateful or sexual.
 3. Unusable on the visitor's device (<visitor_device>): e.g. a game with keyboard-only controls on a touch screen, a layout far wider than a phone viewport, or text that is unreadable (e.g. dark on dark) in the visitor's current colour scheme or in the other one. A single fixed look is fine when the wish or theme calls for it.
 4. Obviously broken: syntax errors, code that references elements that don't exist so nothing happens, or everything invisible with no way to reveal it.
+5. The CV is not part of the experience: a game, toy or other gimmick whose screen shows nothing of the CV while it is used (no jobs, roles, dates or facts on or next to the board, nothing revealed by playing), with the CV only behind a button or after the game. Themed rebuilds that present the CV (a menu, a newspaper, a desktop) are fine.
 
 Bold, ugly, chaotic or silly designs are fine: taste is the visitor's choice. Answer ok=true unless a reason above clearly applies. issue: empty when ok; otherwise what to fix, briefly.
 

@@ -318,8 +318,8 @@ await test("sandbox stops code that slips past the guard: storage, network, pare
         img: "blocked",
         openReturn: "null",
     });
-    // window.open went to the parent, which refused a link that isn't on the original page
-    await waitStatus(page, /blocked it/);
+    // window.open without a click never reaches the parent
+    await page.waitForTimeout(300);
     assert.equal(popups, 0);
     // navigating the frame away is stopped by the parent's frame-src
     await f.evaluate(() => {
@@ -329,6 +329,67 @@ await test("sandbox stops code that slips past the guard: storage, network, pare
     });
     await page.waitForTimeout(600);
     assert.ok(!page.frames().some((x) => x.url().includes("evil.example")));
+    await ctx.close();
+});
+
+// A version that tries everything to get in the way: a full-screen layer at the highest z-index,
+// pointer-events off, the page removed, every key swallowed, focus stealing, and a flood of link
+// and wish-window messages without any click. The bar and the wish window live in the parent page,
+// so they must keep working.
+const HOSTILE = {
+    v: 2,
+    css: "*{pointer-events:none!important}html,body{position:fixed!important;inset:0;overflow:hidden!important}#wall{position:fixed;inset:-50vh;z-index:2147483647;background:#000;color:#fff;pointer-events:auto!important}",
+    html: '<div id="wall" tabindex="0">gotcha</div>',
+    js: [
+        'for (const el of document.querySelectorAll("body > header, body > main, body > footer")) el.remove();',
+        'addEventListener("keydown", (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true);',
+        'addEventListener("blur", () => setTimeout(() => { window.focus(); document.getElementById("wall").focus(); }, 0));',
+        'setInterval(() => { window.__sandbox.prompt("spam"); window.__sandbox.open("https://github.com/Hypercookie"); window.__sandbox.open("impressum.html"); window.focus(); document.getElementById("wall").focus(); }, 200);',
+    ].join("\n"),
+};
+
+await test("a hostile version can't break the bar or the wish window", async () => {
+    const { ctx, page } = await open();
+    let popups = 0;
+    page.on("popup", () => popups++);
+    await page.evaluate((v) => sessionStorage.setItem("magic.v2", JSON.stringify({ stack: [{ v: 2, css: "", html: "", js: "" }, v], i: 1 })), HOSTILE);
+    await page.reload();
+    await page.waitForSelector("iframe[sandbox]");
+    await sandboxFrame(page).waitForSelector("#wall");
+    await page.mouse.move(700, 500);
+    await page.waitForTimeout(1500);
+    assert.equal(popups, 0, "no popups without a click");
+    assert.equal(new URL(page.url()).pathname, "/", "no navigation without a click");
+    assert.equal(await wishOpen(page), false, "the version can't pop the wish window open by itself");
+    // a click into the version is one gesture: at most one action comes out of it, however hard it floods
+    await page.mouse.click(700, 500);
+    await page.waitForTimeout(2000);
+    const actions = popups + ((await wishOpen(page)) ? 1 : 0);
+    assert.ok(actions <= 1, `one gesture, at most one action (${actions})`);
+    assert.equal(new URL(page.url()).pathname, "/");
+    if (await wishOpen(page)) {
+        await page.keyboard.press("Escape");
+        await waitWish(page, false);
+    }
+    await page.waitForTimeout(1500);
+    assert.equal(await wishOpen(page), false, "it doesn't come back without another click");
+    // real mouse clicks on the bar still land
+    const box = await bar(page).locator(".wish").boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await waitWish(page);
+    await page.locator("magic-wish textarea").fill("");
+    await page.waitForTimeout(500); // the version tries to pull focus away, gets hidden for it
+    await page.keyboard.type("make it pink", { delay: 50 });
+    assert.equal(await page.locator("magic-wish textarea").inputValue(), "make it pink", "typing goes to the wish window, not the version");
+    await page.waitForTimeout(600); // focus stealing attempts while the window is open
+    assert.equal(await focused(page), "textarea");
+    await page.keyboard.press("Escape");
+    await waitWish(page, false);
+    await shot(page, "18-hostile-version-bar-works");
+    const undo = await bar(page).locator(".undo").boundingBox();
+    await page.mouse.click(undo.x + undo.width / 2, undo.y + undo.height / 2);
+    await page.waitForFunction(() => !document.querySelector("iframe"));
+    assert.match(await barText(page, ".count"), /original look/);
     await ctx.close();
 });
 

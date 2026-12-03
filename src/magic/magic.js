@@ -27,6 +27,8 @@ let assets = null;
 let aliveTimer = null;
 let nudge = null; // { prompt, base } after a fresh answer: one automatic "put the CV back" retry
 let errorShown = false;
+let frameKey = ""; // required on every message from the frame (see sandbox.js)
+let lastAction = 0; // last link or wish-window request from the frame that was honoured
 
 const store = {
     get(k) {
@@ -165,7 +167,8 @@ async function show() {
     // version hung or crashed the tab, so it is skipped then.
     store.set(BOOT, String(index));
     aliveTimer = setTimeout(() => status("this spell is slow to start or broken. undo goes back a step.", "error"), ALIVE_MS);
-    frame.srcdoc = buildSrcdoc(assets, v);
+    frameKey = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    frame.srcdoc = buildSrcdoc(assets, v, location.origin, frameKey);
     setMode("on");
 }
 
@@ -192,7 +195,15 @@ function openLink(url) {
 addEventListener("message", (e) => {
     if (!frame || e.source !== frame.contentWindow) return;
     const d = e.data;
-    if (!d || typeof d !== "object" || d.magicSandbox !== 1 || typeof d.t !== "string") return;
+    if (!d || typeof d !== "object" || d.magicSandbox !== 1 || typeof d.t !== "string" || !frameKey || d.k !== frameKey) return;
+    // Links and the wish window only after a real click or key press (activation inside the frame
+    // counts for this page too), and at most one per second, whatever the frame sends.
+    if (d.t === "link" || d.t === "prompt") {
+        if (isOpen()) return; // the frame is inert behind the wish window: nothing from it counts
+        if (navigator.userActivation && !navigator.userActivation.isActive) return;
+        if (Date.now() - lastAction < 1000) return;
+        lastAction = Date.now();
+    }
     if (d.t === "alive") {
         clearTimeout(aliveTimer);
         store.set(BOOT, null);
@@ -412,6 +423,10 @@ function buildWish() {
         }
     });
     dialog.addEventListener("close", () => {
+        if (frame?.dataset.stole) {
+            delete frame.dataset.stole;
+            setTimeout(show, 0);
+        }
         if (busy) cancel(); // closed while brewing (e.g. Esc pressed twice): nothing may change behind the visitor's back
         const t = returnTo;
         returnTo = null;
@@ -426,6 +441,18 @@ function buildWish() {
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
     });
     document.body.append(host);
+    // The frame is inert while the window is open, but a version could still pull focus into its
+    // own window (window.focus()). The keyboard goes back to the wish window, and a frame that does
+    // this is stopped until the window closes.
+    const keep = () => {
+        if (!dialog.open || !frame || document.activeElement !== frame) return;
+        // stop it: an empty document until the window closes, then the version is rendered again
+        frame.srcdoc = "<!doctype html>";
+        frame.dataset.stole = "1";
+        (busy ? $(".cancel") : text).focus();
+    };
+    addEventListener("blur", () => setTimeout(keep, 0));
+    document.addEventListener("focusin", keep, true);
     return { dialog, $ };
 }
 

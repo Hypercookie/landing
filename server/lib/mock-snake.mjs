@@ -40,7 +40,8 @@ const entries = [
 ];
 const N = 15;
 const c = $("#sg-c"), x = c.getContext("2d");
-let cell, snake, dir, next, food, shown, timer, over;
+let cell, snake, dir, next, food, timer, over;
+let shown = 0;
 function size() {
   const s = Math.max(220, Math.min(420, innerWidth - 32, innerHeight - 250));
   cell = Math.floor(s / N);

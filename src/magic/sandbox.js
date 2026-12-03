@@ -140,14 +140,26 @@ export function expectedTexts(doc) {
     return [...new Set(texts)];
 }
 
-const BOOTSTRAP = (parentOrigin, expected) => `(() => {
+// The bootstrap runs before any generated code and keeps two things private in its closure:
+// - KEY, a random value per render that the parent requires on every message. The script element
+//   removes itself, so generated code can't read the key and can't forge messages with
+//   parent.postMessage.
+// - a gesture token: opening a link or the wish window needs a real click or key press (isTrusted,
+//   seen first because these listeners are registered first) in the last 1.5 s, one action per
+//   gesture. Generated code can't flood the parent with links or reopen the wish window.
+const BOOTSTRAP = (parentOrigin, expected, key) => `(() => {
   "use strict";
-  const P = window.parent, O = ${JSON.stringify(parentOrigin)}, EXPECTED = ${JSON.stringify(expected)};
-  const send = (m) => { try { P.postMessage(Object.assign({ magicSandbox: 1 }, m), O); } catch {} };
+  const P = window.parent, O = ${JSON.stringify(parentOrigin)}, EXPECTED = ${JSON.stringify(expected)}, KEY = ${JSON.stringify(key)};
+  const send = (m) => { try { P.postMessage(Object.assign({ magicSandbox: 1, k: KEY }, m), O); } catch {} };
+  let gestureAt = -1e9, spent = true;
+  const gesture = (e) => { if (e.isTrusted) { gestureAt = performance.now(); spent = false; } };
+  addEventListener("pointerdown", gesture, true);
+  addEventListener("keydown", gesture, true);
+  const allowed = () => { if (spent || performance.now() - gestureAt > 1500) return false; spent = true; return true; };
   for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "RTCDataChannel", "RTCRtpSender", "RTCRtpReceiver", "RTCIceCandidate", "RTCSessionDescription", "WebSocket", "WebTransport", "EventSource", "Worker", "SharedWorker"]) {
     try { Object.defineProperty(window, k, { value: undefined, configurable: false, writable: false }); } catch {}
   }
-  const open = (url) => { if (typeof url === "string" && url.length < 2000) send({ t: "link", url: new URL(url, document.baseURI).href }); return null; };
+  const open = (url) => { if (typeof url === "string" && url.length < 2000 && allowed()) send({ t: "link", url: new URL(url, document.baseURI).href }); return null; };
   try { Object.defineProperty(window, "open", { value: open, configurable: false, writable: false }); } catch {}
   addEventListener("click", (e) => {
     const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
@@ -181,22 +193,26 @@ const BOOTSTRAP = (parentOrigin, expected) => `(() => {
   };
   addEventListener("load", () => { send({ t: "alive" }); setTimeout(check, 1200); });
   Object.defineProperty(window, "__sandbox", { value: Object.freeze({
-    prompt: (text) => send({ t: "prompt", text: String(text || "").slice(0, 280) }),
+    prompt: (text) => { if (allowed()) send({ t: "prompt", text: String(text || "").slice(0, 280) }); },
     open,
   }) });
+  try { document.currentScript.remove(); } catch {}
 })();`;
 
 // Keeps generated text from closing the element it sits in.
 const safeStyle = (s) => String(s).replace(/<\/(style)/gi, "<\\/$1");
-const safeScript = (s) => String(s).replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
+const safeScript = (s) =>
+    String(s)
+        .replace(/<\/(script)/gi, "<\\/$1")
+        .replace(/<!--/g, "<\\!--");
 
-export function buildSrcdoc(a, version, parentOrigin = location.origin) {
+export function buildSrcdoc(a, version, parentOrigin = location.origin, key = "") {
     return (
         `<!doctype html><html lang="en" class="${a.htmlClass}"><head><meta charset="utf-8">` +
         `<meta http-equiv="Content-Security-Policy" content="${CSP}">` +
         `<meta name="viewport" content="width=device-width, initial-scale=1">` +
         `<meta name="referrer" content="no-referrer">` +
-        `<script>${safeScript(BOOTSTRAP(parentOrigin, a.expected))}</script>` +
+        `<script>${safeScript(BOOTSTRAP(parentOrigin, a.expected, key))}</script>` +
         `<style>${safeStyle(a.css)}</style>` +
         `<style id="magic-style">${safeStyle(version.css)}</style>` +
         `</head><body class="${a.bodyClass}">${a.body}${version.html}` +
