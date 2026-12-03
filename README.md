@@ -31,9 +31,9 @@ The site has to stay below 250 KB for the 512KB Club's Orange Team, and the budg
 
 | Measured 2026-12-03 | before | now |
 |---|---|---|
-| Default page (browser, uncompressed) | 206.9 kB | 120.6 kB |
-| Page + wish code | 258.8 kB | **152.2 kB** |
-| What one wish downloaded in total (the frame also pulled the extended-Latin fonts and a second copy of the HTML) | ~395 kB | 152.2 kB |
+| Default page (browser, uncompressed) | 206.9 kB | 111.1 kB |
+| Page + wish code | 258.8 kB | **142.7 kB** (152.2 before the console easter egg was dropped) |
+| What one wish downloaded in total (the frame also pulled the extended-Latin fonts and a second copy of the HTML) | ~395 kB | 142.7 kB |
 | Page + wish code, gzip (as served through Cloudflare) | ~130 kB | 84 kB |
 
 How:

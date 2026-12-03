@@ -38,7 +38,7 @@ This is a single-page static portfolio site with no framework or bundler.
 - **`src/impressum.html`**, **`src/datenschutz.html`** — legal pages (German), styled with `.legal`
 - **`src/styles.css`** — Tailwind v4 source: self-hosted fonts, Faustinus `@theme` tokens, a few hand-written rules
 - **`src/output.css`** — compiled output, committed and served directly
-- **`src/script.js`** — footer year, hero terminal, console easter egg, live rack. The rack (hover/click) and `kubectl get nodes` fetch `/api/rack` on the same origin (served by `apps/rack-status` in the faustinus/cloud repo): real Ready/CPU/memory of the three servers. On timeout (1.5 s), error, invalid shape or data older than 2 min the rack shows its static default again
+- **`src/script.js`** — footer year, hero terminal, live rack. The rack (hover/click) and `kubectl get nodes` fetch `/api/rack` on the same origin (served by `apps/rack-status` in the faustinus/cloud repo): real Ready/CPU/memory of the three servers. On timeout (1.5 s), error, invalid shape or data older than 2 min the rack shows its static default again
 - **`src/magic/`** — "Make a wish" restyle feature (chip above the hero terminal, or `magic`/`wish` in it; visitor-facing copy stays magical and never names an AI vendor), loaded lazily on first use:
   - `guard.js`: hard security checks for a generated version `{v, css, html, js}`, shared by browser and proxy (no network, storage, other windows, eval, forms, passwords; sizes)
   - `sandbox.js`: renders a version in a `sandbox="allow-scripts"` srcdoc iframe with a no-network CSP; a bootstrap routes links and reports alive/errors/missing CV texts to the parent. The parent page's CSP meta (`frame-src 'self'`) keeps the frame from navigating away
