@@ -54,6 +54,8 @@ visitor's wish ──▶ /api/magic (proxy, holds the API key)
                     │ 3. hard checks  (src/magic/guard.js + parse-only JS syntax check)
                     │ 4. reviewer call (same model: still the full CV? nothing harmful?)
                     │ 5. at most one retry with the problems as feedback
+                    │    (a cut-off reviewer answer is asked once more; still cut off = error
+                    │     "review_failed", never a reject and never waved through)
                     ▼
        NDJSON stream: stage lines … then {"type":"done", version, note} or {"type":"error"}
                     │
@@ -142,13 +144,13 @@ All of these are enforced in the proxy, in this order:
 | Concurrent requests | 4 |
 | Daily spend cap (reserves the worst case before the call, counts real token usage after) | $1 per UTC day |
 | Output size | 12,000 output tokens; css 12,000, html 8,000, js 16,000 characters; 70 s per model call |
-| Model calls per wish | 2 (author + reviewer), at most 4 with the one retry |
+| Model calls per wish | 2 (author + reviewer), at most 6 (one author retry; a cut-off review is asked once more) |
 
 **Expected cost** with Claude Haiku 5.5 ($0.10 per million input tokens, $0.50 per million output tokens):
 
 - a typical wish costs about $0.002 to $0.004;
-- the worst case (two author and two reviewer calls at full size) is about $0.02;
-- the defaults cap one IP at about $0.60 a day and everyone together at $1 a day.
+- the worst case (two author and four reviewer calls at full size) is about $0.03;
+- the defaults cap one IP at about $0.85 a day and everyone together at $1 a day.
 
 On top of this, set a monthly spend limit on a dedicated Anthropic workspace. That cap holds even if the proxy has a bug.
 
@@ -166,7 +168,7 @@ npm run dev:proxy              # page + proxy on http://localhost:3000 with the 
 ANTHROPIC_API_KEY=sk-ant-... node server/dev.mjs     # same, with the real model
 ```
 
-The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, upside down, reset, and "snake"/"game" (a playable snake game with touch controls that reveals one CV entry per cherry). It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it), `drop the intro` (the frame's CV check catches it) and `slowly` (takes 4 extra seconds, for typing and cancelling while a wish brews).
+The mock model (`server/lib/mock.mjs`) answers keywords such as dark, pink, green, serif, brutalist, centered, newspaper, snow, upside down, reset, and "snake"/"game" (a playable snake game with touch controls that reveals one CV entry per cherry). It also has test cases: `evil` (malicious code the guard must reject), `broken` (a syntax error), `hide the cv` (the reviewer rejects it), `reviewer-cutoff` (the reviewer's answer is always cut off: "review_failed"), `drop the intro` (the frame's CV check catches it) and `slowly` (takes 4 extra seconds, for typing and cancelling while a wish brews).
 
 After changing classes in `src/index.html`, rebuild the CSS with `npx @tailwindcss/cli -i ./src/styles.css -o ./src/output.css`.
 

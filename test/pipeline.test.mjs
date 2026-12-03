@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runPipeline, PipelineError } from "../server/lib/pipeline.mjs";
-import { LlmError } from "../server/lib/llm.mjs";
+import { LlmError, REVIEW_MAX_TOKENS } from "../server/lib/llm.mjs";
 import { createMockLlm, mockAuthor } from "../server/lib/mock.mjs";
 import { emptyVersion, checkVersion } from "../src/magic/guard.js";
 
@@ -59,7 +59,13 @@ test("hard check failure: retry once with the errors as feedback", async () => {
 });
 
 test("reviewer rejection: retry with the issue; two rejections fail", async () => {
-    const llm = fake({ authors: [good, good], reviews: [{ ok: false, issue: "CV removed" }, { ok: false, issue: "still removed" }] });
+    const llm = fake({
+        authors: [good, good],
+        reviews: [
+            { ok: false, issue: "CV removed" },
+            { ok: false, issue: "still removed" },
+        ],
+    });
     await assert.rejects(run(llm), (e) => e instanceof PipelineError && e.code === "rejected" && e.detail === "still removed");
     assert.equal(llm.calls.author.length, 2, "at most one retry");
     assert.match(llm.calls.author[1].feedback, /CV removed/);
@@ -131,4 +137,26 @@ test("mock: a full rebuild passes the reviewer, a plain removal doesn't", async 
     assert.match(r.version.js, /remove\(\)/);
     assert.match(r.version.html, /KNIME/);
     await assert.rejects(runPipeline({ llm, prompt: "remove everything", version: emptyVersion() }), (e) => e.code === "rejected");
+});
+
+test("a cut-off review is asked again once, and counts as the verdict only when it answers", async () => {
+    const cut = () => Object.assign(new LlmError("too_long", "the answer was too long"), { usage });
+    const llm = fake({ authors: [good], reviews: [cut(), { ok: true, issue: "" }] });
+    const r = await run(llm);
+    assert.equal(r.attempts, 1, "the author isn't asked again for a reviewer problem");
+    assert.equal(llm.calls.review.length, 2);
+});
+
+test("a review that keeps getting cut off fails closed as a reviewer error, not a reject", async () => {
+    const cut = () => Object.assign(new LlmError("too_long", "the answer was too long"), { usage });
+    const llm = fake({ authors: [good, good], reviews: [cut(), cut(), cut(), cut()] });
+    await assert.rejects(run(llm), (e) => e instanceof PipelineError && e.code === "review_failed" && /cut off/.test(e.detail) && !/rejected/.test(e.message));
+    assert.equal(llm.calls.author.length, 1);
+    assert.equal(llm.calls.review.length, 2);
+    const bad = fake({ authors: [good], reviews: [new LlmError("bad_output", "x"), new LlmError("bad_output", "x")] });
+    await assert.rejects(run(bad), (e) => e.code === "review_failed" && /not valid JSON/.test(e.detail));
+});
+
+test("the reviewer gets room to answer", () => {
+    assert.ok(REVIEW_MAX_TOKENS >= 1500);
 });

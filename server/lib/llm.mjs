@@ -151,6 +151,10 @@ export class LlmError extends Error {
 }
 
 // timeoutMs: until the response starts (SDK). callMs: the whole call including streaming.
+// The reviewer's answer is short JSON, but the model may think before it answers and that counts
+// too: 400 tokens cut real reviews off (every version with markup was then "rejected").
+export const REVIEW_MAX_TOKENS = 2000;
+
 export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs = 60000, callMs = 70000 }) {
     const client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1 });
 
@@ -200,6 +204,6 @@ export function createAnthropicLlm({ apiKey, model, maxTokens = 12000, timeoutMs
 
     return {
         author: (input, onProgress) => call(AUTHOR_SYSTEM, authorMessage(input), OUTPUT_SCHEMA, maxTokens, onProgress),
-        review: (input) => call(REVIEW_SYSTEM, reviewMessage(input), REVIEW_SCHEMA, 400),
+        review: (input) => call(REVIEW_SYSTEM, reviewMessage(input), REVIEW_SCHEMA, REVIEW_MAX_TOKENS),
     };
 }

@@ -52,7 +52,16 @@ export async function runPipeline({ llm, prompt, version, feedback = null, devic
         }
         if (review) {
             onStage("reviewing");
-            const r = await guarded(() => llm.review({ prompt, version: next, device }), onUsage);
+            // A cut-off or malformed review says nothing about the version: ask once more, then
+            // fail closed with the real cause (never counted as the reviewer's verdict, never waved through).
+            let r = await guarded(() => llm.review({ prompt, version: next, device }), onUsage);
+            if (r.data === undefined) r = await guarded(() => llm.review({ prompt, version: next, device }), onUsage);
+            if (r.data === undefined)
+                throw new PipelineError(
+                    "review_failed",
+                    "the magic stumbled while checking that spell. try again.",
+                    `reviewer answer ${r.cut === "too_long" ? "cut off (max tokens)" : "not valid JSON"}`,
+                );
             if (r.data?.ok !== true) {
                 last = typeof r.data?.issue === "string" && r.data.issue.trim() ? r.data.issue.trim().slice(0, 300) : "The reviewer rejected the result.";
                 feedback = `A reviewer rejected this version: ${last}`;
@@ -75,7 +84,7 @@ async function guarded(fn, onUsage) {
         if (e.usage) onUsage(e.usage);
         if (e instanceof LlmError) {
             if (e.code === "refused") throw new PipelineError("refused", "that wish can't be granted. try a different one.");
-            if (e.code === "too_long" || e.code === "bad_output") return { data: undefined };
+            if (e.code === "too_long" || e.code === "bad_output") return { data: undefined, cut: e.code };
             throw new PipelineError(e.code, e.message);
         }
         throw new PipelineError("upstream", "model call failed");

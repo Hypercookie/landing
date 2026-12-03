@@ -234,3 +234,16 @@ test("reject reasons are logged for the operator, without the visitor's words", 
     assert.equal(reason('Text "make it pink" is wrong', "make it pink"), JSON.stringify("Text […] is wrong"));
     assert.equal(reason("the wish make it pink removes the CV", "make it pink"), JSON.stringify("the wish [wish] removes the CV"));
 });
+
+test("a reviewer that keeps getting cut off: the visitor sees a hiccup, the log the real cause", async () => {
+    const logged = [];
+    const p = await start({}, { log: (m) => logged.push(m) });
+    try {
+        const out = await lines(await post(p.url, { prompt: "pink reviewer-cutoff", version: emptyVersion() }));
+        assert.equal(out.at(-1).error, "review_failed");
+        assert.match(out.at(-1).message, /stumbled/);
+        assert.match(logged.join("\n"), /magic fail code=review_failed .* reason="reviewer answer cut off \(max tokens\)"/);
+    } finally {
+        await p.close();
+    }
+});

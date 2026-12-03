@@ -51,7 +51,7 @@ node test/e2e/run.mjs                                     # browser tests (Playw
 | `DAILY_BUDGET_USD` | `1` | Counted from real token usage. Resets at 00:00 UTC. |
 | `PRICE_INPUT_PER_MTOK` / `PRICE_CACHED_PER_MTOK` / `PRICE_OUTPUT_PER_MTOK` | `0.1` / `0.01` / `0.5` | Prices in USD per million tokens. Update them if you change the model. |
 
-A typical request costs about $0.002 to $0.004: one author call and one review. The worst case, with a retry, is about $0.02. With the defaults, one IP can spend at most about $0.60 a day and everyone together at most $1.
+A typical request costs about $0.002 to $0.004: one author call and one review. The worst case, with a retry and re-asked reviews, is about $0.03. With the defaults, one IP can spend at most about $0.85 a day and everyone together at most $1.
 
 ## Deploy (k3s)
 

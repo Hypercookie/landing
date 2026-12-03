@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 import { checkVersion, cleanDevice, VERSION, LIMITS } from "../src/magic/guard.js";
 import { RateLimiter, Budget, ipHasher } from "./lib/limits.mjs";
 import { runPipeline, PipelineError } from "./lib/pipeline.mjs";
-import { createAnthropicLlm } from "./lib/llm.mjs";
+import { createAnthropicLlm, REVIEW_MAX_TOKENS } from "./lib/llm.mjs";
 import { createMockLlm } from "./lib/mock.mjs";
 
 const num = (v, d) => (v === undefined || v === "" || Number.isNaN(Number(v)) ? d : Number(v));
@@ -71,8 +71,8 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
     const global = new RateLimiter({ perMinute: s.rate.globalMinute, perDay: s.rate.globalDay, now });
     const budget = new Budget({ dailyUsd: s.dailyBudgetUsd, pricePerMTok: s.price, now });
     const hash = ipHasher(now);
-    // Worst case for one request: two author and two reviewer calls.
-    const worstCase = budget.cost({ input: 2 * 22000 + 2 * 18000, output: 2 * s.maxOutputTokens + 2 * 400 });
+    // Worst case for one request: two author calls, each reviewed up to twice (a cut-off review is asked again).
+    const worstCase = budget.cost({ input: 2 * 22000 + 4 * 18000, output: 2 * s.maxOutputTokens + 4 * REVIEW_MAX_TOKENS });
     let inFlight = 0;
     const stats = { ok: 0, failed: 0 };
 
@@ -205,7 +205,11 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
             const code = e instanceof PipelineError ? e.code : "upstream";
             log(`magic fail code=${code} ms=${now() - started}${e?.detail ? ` reason=${reason(e.detail, prompt)}` : ""}`);
             const message =
-                code === "rejected" || code === "refused" ? e.message : code === "upstream_timeout" ? "the spell took too long. try again." : "the magic is unavailable right now. try again later.";
+                code === "rejected" || code === "refused" || code === "review_failed"
+                    ? e.message
+                    : code === "upstream_timeout"
+                      ? "the spell took too long. try again."
+                      : "the magic is unavailable right now. try again later.";
             line({ type: "error", error: code, message });
         } finally {
             inFlight--;
