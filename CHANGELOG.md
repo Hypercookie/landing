@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/Hypercookie/landing/compare/v1.12.0...v2.0.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* the site image now serves a minified build (dist/, built by scripts/build.mjs in the Dockerfile, which fails above the 200 kB size budget) instead of src/ as is, and the page depends on a new service: the magic proxy (server/Dockerfile) routed at /api/magic. Without it the wish feature stays hidden.
+
+### Features
+
+* make a wish: visitors restyle the page, in a sandbox ([#202](https://github.com/Hypercookie/landing/issues/202)) ([a0f5cfd](https://github.com/Hypercookie/landing/commit/a0f5cfd61ddb28b8da1159ab1213dd70c2f421cc))
+
 ## [1.12.0](https://github.com/Hypercookie/landing/compare/v1.11.0...v1.12.0) (2026-11-29)
 
 
