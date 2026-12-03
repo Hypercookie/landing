@@ -48,6 +48,9 @@
         „Inter“ und „JetBrains Mono“, werden direkt von meinem eigenen Server ausgeliefert.
         Einzige Ausnahme ist die freiwillige Funktion „Restyle per Wunsch“ (Abschnitt&nbsp;6): Nur wenn Sie
         sie selbst benutzen, wird Ihr eingegebener Text über meinen Server an Anthropic übermittelt.
+        Beim Aufruf der Startseite fragt Ihr Browser außerdem bei meinem eigenen Server ab, ob diese
+        Funktion gerade verfügbar ist; dabei wird nichts gespeichert und nichts an Dritte übermittelt
+        (Einzelheiten in Abschnitt&nbsp;6).
     </p>
 
     <h2>3. Hosting und Server-Logfiles</h2>
@@ -106,6 +109,10 @@
         Bitte geben Sie in das Eingabefeld keine personenbezogenen Daten ein.
     </p>
     <p>
+        Damit die Funktion nur angezeigt wird, wenn sie verfügbar ist, fragt die Startseite bei jedem Aufruf
+        bei meinem Server ab, ob sie eingeschaltet ist und ob Ihr Tageskontingent aufgebraucht ist. Dafür
+        wird Ihre IP-Adresse nur als gesalzener Hashwert mit dem Zähler im Arbeitsspeicher verglichen; es
+        wird nichts gespeichert und nichts an Anthropic übermittelt.
         Mein Server speichert Ihre Eingaben nicht und schreibt sie nicht in Logfiles. Zur Begrenzung der
         Nutzung (Missbrauchsschutz) wird Ihre IP-Adresse nur als gesalzener Hashwert im Arbeitsspeicher
         gezählt; der Schlüssel dafür wechselt täglich, ältere Zähler sind danach nicht mehr zuordenbar.

@@ -13,6 +13,29 @@ const sandbox = window.__sandbox;
 let magic = null;
 const loadMagic = () => (magic ??= import("./magic/magic.js"));
 
+// Is the wish feature there? "on", "limited" (this visitor used up today's wishes) or "off"
+// (switched off, out of budget, global limit, or the server can't be reached). Checked once on
+// load; fails closed, so a down backend hides the chip. Inside a restyled version the parent page
+// passes its state in.
+let availability = sandbox ? sandbox.status || "off" : "off";
+const chip = document.getElementById("restyle");
+const chipHtml = chip?.innerHTML;
+function applyAvailability(state) {
+    availability = state;
+    if (!chip) return;
+    chip.classList.toggle("hidden", state === "off");
+    chip.classList.toggle("inline-flex", state !== "off");
+    chip.innerHTML = state === "limited" ? '<span class="text-ember" aria-hidden="true">✦</span><span>You\'ve used today\'s wishes. Back tomorrow</span>' : chipHtml;
+}
+const magicStatus = sandbox
+    ? Promise.resolve(availability)
+    : fetch("/api/magic", { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => (d?.available === true ? (d.limited === true ? "limited" : "on") : "off"))
+          .catch(() => "off");
+magicStatus.then(applyAvailability);
+document.addEventListener("magic-availability", (e) => applyAvailability(e.detail));
+
 function openUrl(url, newTab = true) {
     if (sandbox) sandbox.open(url);
     else if (newTab) window.open(url, "_blank", "noopener");
@@ -52,7 +75,7 @@ const commands = {
         "  experience    jump to the timeline\n" +
         "  github        open GitHub\n" +
         "  contact       write me an email\n" +
-        "  magic         make a wish: restyle this page, just for you\n" +
+        (availability === "off" ? "" : "  magic         make a wish: restyle this page, just for you\n") +
         "  neofetch      system info\n" +
         "  uptime        how long this tab has been up\n" +
         "  clear         clear the screen\n" +
@@ -151,12 +174,16 @@ function print(text, className = "") {
 // The wish window (src/magic/magic.js) is a modal dialog of its own: while it is open this
 // terminal can't get any keystrokes. Inside a restyled version the parent page opens it.
 function startMagic(wish) {
+    if (availability === "off") return "magic: command not found. try 'help'.";
     if (sandbox) {
         sandbox.prompt(wish);
         return null;
     }
     loadMagic()
-        .then((m) => m.open(wish))
+        .then((m) => {
+            m.setAvailability(availability);
+            m.open(wish);
+        })
         .catch(() => print("the magic couldn't load. try reloading the page.", "text-ember"));
     return null;
 }
@@ -210,7 +237,10 @@ document.getElementById("restyle")?.addEventListener("click", () => startMagic("
 // A saved restyled version (index.html marks it pending): show it again.
 if (!sandbox && document.documentElement.dataset.magic === "pending") {
     loadMagic()
-        .then((m) => m.restore())
+        .then((m) => {
+            m.restore();
+            magicStatus.then((s) => m.setAvailability(s));
+        })
         .catch(() => delete document.documentElement.dataset.magic);
 }
 

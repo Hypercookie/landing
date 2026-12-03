@@ -31,6 +31,12 @@ export class RateLimiter {
         return { ok: true };
     }
 
+    // Whether hit() would refuse for the rest of the day, without counting anything.
+    dayLimited(key) {
+        const e = this.keys.get(key);
+        return !!e && e.d === Math.floor(this.now() / DAY) && e.dc >= this.perDay;
+    }
+
     sweep(t) {
         const d = Math.floor(t / DAY);
         for (const [k, e] of this.keys) if (e.d !== d) this.keys.delete(k);

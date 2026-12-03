@@ -287,3 +287,37 @@ test("spend accounting charges each call at its own model's price", async () => 
         await p.close();
     }
 });
+
+test("the automatic CV-fix round doesn't count against the visitor's daily wishes", async () => {
+    const p = await start({ RATE_IP_PER_DAY: "1", RATE_IP_FIX_PER_DAY: "1" });
+    try {
+        assert.equal((await lines(await post(p.url, { prompt: "pink", version: emptyVersion() }))).at(-1).type, "done");
+        const fix = await post(p.url, { prompt: "pink", version: emptyVersion(), feedback: "put the intro back" });
+        assert.equal(fix.status, 200, "the fix round still runs after the last wish of the day");
+        await lines(fix);
+        assert.equal((await post(p.url, { prompt: "green", version: emptyVersion() })).status, 429, "wishes keep their own limit");
+        assert.equal((await post(p.url, { prompt: "green", version: emptyVersion(), feedback: "again" })).status, 429, "fix rounds are limited too");
+    } finally {
+        await p.close();
+    }
+    assert.equal(settingsFromEnv({}).rate.ipDay, 50);
+});
+
+test("GET status: two booleans, no counts; limited once this visitor's day is used up; off when switched off", async () => {
+    const p = await start({ RATE_IP_PER_DAY: "1" });
+    try {
+        const s1 = await (await fetch(p.url + "/api/magic")).json();
+        assert.deepEqual(s1, { available: true, limited: false, v: 2 });
+        await lines(await post(p.url, { prompt: "pink", version: emptyVersion() }));
+        const s2 = await (await fetch(p.url + "/api/magic")).json();
+        assert.deepEqual(s2, { available: true, limited: true, v: 2 });
+    } finally {
+        await p.close();
+    }
+    const off = await start({ MAGIC_ENABLED: "0" });
+    try {
+        assert.deepEqual(await (await fetch(off.url + "/api/magic")).json(), { available: false, limited: false, v: 2 });
+    } finally {
+        await off.close();
+    }
+});

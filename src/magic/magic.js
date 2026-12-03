@@ -27,6 +27,7 @@ let assets = null;
 let aliveTimer = null;
 let nudge = null; // { prompt, base } after a fresh answer: one automatic "put the CV back" retry
 let errorShown = false;
+let availability = "off"; // "on" | "limited" | "off", from GET /api/magic (fails closed)
 let frameKey = ""; // required on every message from the frame (see sandbox.js)
 let lastAction = 0; // last link or wish-window request from the frame that was honoured
 
@@ -169,7 +170,7 @@ async function show() {
     store.set(BOOT, String(index));
     aliveTimer = setTimeout(() => status("this spell is slow to start or broken. undo goes back a step.", "error"), ALIVE_MS);
     frameKey = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    frame.srcdoc = buildSrcdoc(assets, v, location.origin, frameKey);
+    frame.srcdoc = buildSrcdoc(assets, v, location.origin, frameKey, availability);
     setMode("on");
 }
 
@@ -267,6 +268,7 @@ button{all:unset;cursor:pointer;padding:4px 10px;border-radius:999px;color:#0b0d
 button:hover{background:rgba(11,13,18,.12)}
 button:focus-visible{outline:2px solid #0b0d12;outline-offset:2px}
 button[disabled]{opacity:.45;cursor:default;background:none}
+button[hidden]{display:none}
 button.solid{background:#0b0d12;color:#ede8df;text-decoration:none;margin-left:4px}
 button.solid:hover{background:#1b1f2a}
 button.solid[disabled]{background:#0b0d12}
@@ -330,6 +332,34 @@ function renderBar() {
     root.querySelector(".redo").disabled = busy || index >= stack.length - 1;
     root.querySelector(".reset").disabled = busy || isEmpty(current());
     root.querySelector(".cmp").disabled = !frame && isEmpty(current());
+    // no magic: no wish button (undo, redo, compare and reset keep working)
+    root.querySelector(".wish").hidden = availability === "off";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Availability. script.js checks it on page load and passes it in; this file checks again after
+// every wish. "limited": this visitor used up today's wishes (the window says so); "off": the
+// feature isn't there (switched off, out of budget, global limit, server unreachable): no wish UI.
+
+const LIMITED_TEXT = "you've used today's wishes. come back tomorrow. undo and reset still work.";
+
+export function setAvailability(state) {
+    availability = ["on", "limited", "off"].includes(state) ? state : "off";
+    if (availability === "off" && isOpen() && !busy) close();
+    renderBar();
+    renderWish();
+    document.dispatchEvent(new CustomEvent("magic-availability", { detail: availability }));
+}
+
+export async function checkAvailability() {
+    let state = "off";
+    try {
+        const res = await fetch(API, { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined });
+        const d = res.ok ? await res.json() : null;
+        if (d?.available === true) state = d.limited === true ? "limited" : "on";
+    } catch {}
+    setAvailability(state);
+    return state;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -374,6 +404,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .status.error{font-weight:700;border-left:3px solid #ff5a1f;padding-left:8px}
 .cancel,[data-busy] .chips,[data-busy] .cast{display:none}
 [data-busy] .prog{display:flex}
+[data-limited] .chips,[data-limited] .cast,[data-limited] textarea{display:none}
 [data-busy] .cancel{display:inline-block}
 @media (max-width:639px){
  dialog{margin:auto 0 0;width:100%;max-height:calc(100dvh - 8px);border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
@@ -474,12 +505,19 @@ function buildWish() {
 function renderWish() {
     if (!wish) return;
     const { $ } = wish;
+    const limited = availability === "limited" && !busy;
     $("form").toggleAttribute("data-busy", busy);
-    $("textarea").disabled = busy;
+    $("form").toggleAttribute("data-limited", limited);
+    $("textarea").disabled = busy || limited;
+    if (limited) setStatus(LIMITED_TEXT);
 }
 
 // Opens the wish window, optionally prefilled. `from` is where focus goes back to afterwards.
 export function open(text = "", from = null) {
+    if (availability === "off" && !busy) {
+        status("the magic isn't available right now.");
+        return;
+    }
     wish ??= buildWish();
     const { dialog, $ } = wish;
     if (!dialog.open) {
@@ -490,6 +528,7 @@ export function open(text = "", from = null) {
     if (text && !busy) $("textarea").value = String(text).slice(0, LIMITS.prompt);
     renderWish();
     if (busy) $(".cancel").focus();
+    else if (availability === "limited") $(".x").focus();
     else {
         const t = $("textarea");
         t.focus();
@@ -505,7 +544,7 @@ export const isOpen = () => !!wish?.dialog.open;
 
 function cast() {
     const p = wish.$("textarea").value.trim();
-    if (busy) return;
+    if (busy || availability !== "on") return;
     if (!p) {
         setStatus("type a wish first, or pick one of the ideas.");
         wish.$("textarea").focus();
@@ -643,6 +682,7 @@ async function send(prompt, { base = current(), feedback, replace = false } = {}
         busy = false;
         renderBar();
         renderWish();
+        checkAvailability(); // a wish may have used up the visitor's day or the budget
         if (isOpen()) wish.$("textarea").focus();
     }
     if (cancelled) {

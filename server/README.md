@@ -46,14 +46,17 @@ node test/e2e/run.mjs                                     # browser tests (Playw
 | `MAGIC_MOCK` | off | `1` uses the keyword mock model, for demos and tests. |
 | `ALLOWED_ORIGINS` | `https://mlrjs.de` | Comma separated. |
 | `TRUST_PROXY` | `none` | `cloudflare` reads `CF-Connecting-IP`, `xff` reads `X-Forwarded-For`. Only set this behind that proxy. |
-| `RATE_IP_PER_MIN` / `RATE_IP_PER_DAY` | `4` / `30` | |
+| `RATE_IP_PER_MIN` / `RATE_IP_PER_DAY` | `4` / `50` | Wishes per visitor. When the day is used up, `GET /api/magic` answers `limited: true` and the page says so. |
+| `RATE_IP_FIX_PER_MIN` / `RATE_IP_FIX_PER_DAY` | same as above | Separate bucket for the browser's automatic "put the CV back" round (requests with `feedback`), so it doesn't eat the visitor's wishes. |
 | `RATE_GLOBAL_PER_MIN` / `RATE_GLOBAL_PER_DAY` | `30` / `600` | |
 | `MAX_CONCURRENT` | `4` | |
 | `DAILY_BUDGET_USD` | `1` | Counted from real token usage. Resets at 00:00 UTC. |
 | `PRICE_INPUT_PER_MTOK` / `PRICE_CACHED_PER_MTOK` / `PRICE_OUTPUT_PER_MTOK` | from the model | Prices in USD per million tokens for `MAGIC_MODEL`. Built in for `claude-haiku-5-5` (0.1 / 0.01 / 0.5), `claude-sonnet-5-5` (2 / 0.1 / 10) and `claude-opus-5-5` (4 / 0.2 / 20); set them for any other model. |
 | `RETRY_PRICE_INPUT_PER_MTOK` / `RETRY_PRICE_CACHED_PER_MTOK` / `RETRY_PRICE_OUTPUT_PER_MTOK` | from the model | The same for `MAGIC_RETRY_MODEL`. An unknown retry model without these refuses to start, so the spend cap stays right. |
 
-A typical request costs about $0.002 to $0.004: one author call and one review. The worst case, with a retry and re-asked reviews, is about $0.03. With the defaults, one IP can spend at most about $0.85 a day and everyone together at most $1.
+A typical request costs about $0.002 to $0.004: one author call and one review. The worst case, with a retry and re-asked reviews, is about $0.03. Per IP the defaults allow 50 wishes plus 50 fix rounds a day (about $0.20 at typical cost); everyone together can spend at most $1, whatever a single IP does.
+
+`GET /api/magic` is the page's status check, made on every page load and after each wish: `{ available, limited, v }`. `available` is false when the kill switch is off, there is no model, the global daily request limit is reached or the budget has no room for one more worst-case request; the page then hides the whole feature. `limited` is true when this visitor's daily wishes are used up. No counts and nothing about the spend.
 
 Every call is charged at its own model's price (cache writes at 1.25x input), and the spend cap reserves each request's worst case before it starts. With `MAGIC_RETRY_MODEL=claude-sonnet-5-5`:
 

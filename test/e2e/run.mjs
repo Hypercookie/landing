@@ -742,6 +742,103 @@ await test("desktop dark: default page and a version", async () => {
     await ctx.close();
 });
 
+// ---------------------------------------------------------------------------------------------
+// Availability: no wish UI when the magic is off or unreachable, a message when this visitor is out.
+
+async function otherServer(port, env) {
+    const { server: srv } = createDevServer(settingsFromEnv({ ALLOWED_ORIGINS: `http://127.0.0.1:${port}`, ...env }), { llm: createMockLlm({ delayMs: 20 }), log: () => {} });
+    await new Promise((r) => srv.listen(port, "127.0.0.1", r));
+    return srv;
+}
+
+async function openAt(base, opts = {}) {
+    const ctx = await browser.newContext({ ...(opts.mobile ? devices["iPhone 13"] : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }) });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    if (opts.route) await page.route("**/api/magic", opts.route);
+    await page.goto(base);
+    return { ctx, page, errors };
+}
+
+await test("magic switched off: no chip, no command, no wish button; a saved version still undoes and resets", async () => {
+    const srv = await otherServer(3918, { MAGIC_ENABLED: "0" });
+    try {
+        const base = "http://127.0.0.1:3918/";
+        const { ctx, page, errors } = await openAt(base);
+        await page.waitForTimeout(500);
+        assert.equal(await page.isVisible("#restyle"), false, "chip hidden");
+        await page.fill("#term-in", "help");
+        await page.press("#term-in", "Enter");
+        assert.doesNotMatch(await page.textContent("#term-out"), /magic/, "help doesn't offer it");
+        await page.fill("#term-in", "magic");
+        await page.press("#term-in", "Enter");
+        assert.match(await page.textContent("#term-out"), /magic: command not found/);
+        assert.equal(await page.locator("magic-wish").count(), 0);
+        // a version from before the switch-off: shown, undo/reset work, no way to wish
+        await page.evaluate(() =>
+            sessionStorage.setItem(
+                "magic.v2",
+                JSON.stringify({
+                    stack: [
+                        { v: 2, css: "", html: "", js: "" },
+                        { v: 2, css: "body{outline:4px solid red}", html: "", js: "" },
+                    ],
+                    i: 1,
+                }),
+            ),
+        );
+        await page.reload();
+        await page.waitForSelector("iframe[sandbox]");
+        await page.waitForTimeout(300);
+        assert.equal(await bar(page).locator(".wish").isVisible(), false, "no wish button");
+        assert.equal(await sandboxFrame(page).isVisible("#restyle"), false, "no chip inside the version either");
+        await barClick(page, ".reset");
+        assert.equal(await page.locator("iframe").count(), 0);
+        await barClick(page, ".undo");
+        await page.waitForSelector("iframe[sandbox]");
+        assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
+        await ctx.close();
+    } finally {
+        srv.close();
+    }
+});
+
+await test("backend unreachable: the chip stays hidden (fails closed)", async () => {
+    const { ctx, page } = await openAt(BASE, { route: (r) => r.abort() });
+    await page.waitForTimeout(500);
+    assert.equal(await page.isVisible("#restyle"), false);
+    await ctx.close();
+});
+
+await test("this visitor used up today's wishes: a clear message instead of a wish field", async () => {
+    const srv = await otherServer(3919, { RATE_IP_PER_DAY: "1" });
+    try {
+        const base = "http://127.0.0.1:3919/";
+        const { ctx, page, errors } = await openAt(base);
+        await firstVersion(page, "make it pink");
+        await page.waitForTimeout(300);
+        await bar(page).locator(".wish").click();
+        await waitWish(page);
+        assert.equal(await page.locator("magic-wish textarea").isVisible(), false, "no wish field");
+        assert.equal(await page.locator("magic-wish .cast").isVisible(), false);
+        assert.match(await page.locator("magic-wish .status").textContent(), /used today's wishes/);
+        await shot(page, "20-limited-wish-window");
+        await page.keyboard.press("Escape");
+        await waitWish(page, false);
+        await barClick(page, ".undo");
+        assert.equal(await page.locator("iframe").count(), 0, "undo still works");
+        // a new visit the same day: the chip says so
+        await page.goto(base + "?original");
+        await page.waitForSelector("#restyle:visible");
+        assert.match(await page.textContent("#restyle"), /used today's wishes/);
+        assert.deepEqual(errors, [], "page errors: " + errors.join(" | "));
+        await ctx.close();
+    } finally {
+        srv.close();
+    }
+});
+
 await browser.close();
 server.close();
 const failed = results.filter((r) => !r.ok).length;

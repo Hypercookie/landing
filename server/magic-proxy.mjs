@@ -38,7 +38,10 @@ export function settingsFromEnv(env = process.env) {
         maxConcurrent: num(env.MAX_CONCURRENT, 4),
         rate: {
             ipMinute: num(env.RATE_IP_PER_MIN, 4),
-            ipDay: num(env.RATE_IP_PER_DAY, 30),
+            ipDay: num(env.RATE_IP_PER_DAY, 50),
+            // the browser's automatic "put the CV back" round (a request with feedback) has its own bucket
+            fixMinute: num(env.RATE_IP_FIX_PER_MIN, num(env.RATE_IP_PER_MIN, 4)),
+            fixDay: num(env.RATE_IP_FIX_PER_DAY, num(env.RATE_IP_PER_DAY, 50)),
             globalMinute: num(env.RATE_GLOBAL_PER_MIN, 30),
             globalDay: num(env.RATE_GLOBAL_PER_DAY, 600),
         },
@@ -94,6 +97,9 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         else if (s.apiKey) llm = createAnthropicLlm({ apiKey: s.apiKey, model: s.model, retryModel: s.retryModel, maxTokens: s.maxOutputTokens });
     }
     const perIp = new RateLimiter({ perMinute: s.rate.ipMinute, perDay: s.rate.ipDay, now });
+    // Fix rounds don't eat into the visitor's wishes. A client that sends feedback with every request
+    // gets at most this second bucket on top; the global limits and the spend cap count everything.
+    const perIpFix = new RateLimiter({ perMinute: s.rate.fixMinute, perDay: s.rate.fixDay, now });
     const global = new RateLimiter({ perMinute: s.rate.globalMinute, perDay: s.rate.globalDay, now });
     const budget = new Budget({ dailyUsd: s.dailyBudgetUsd, pricePerMTok: s.price, prices: { [s.retryModel]: s.retryPrice, [s.model]: s.price }, now });
     const hash = ipHasher(now);
@@ -152,10 +158,14 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
         const originOk = typeof origin === "string" && s.allowedOrigins.includes(origin);
         const cors = originOk ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : { Vary: "Origin" };
 
+        // Status for the page, checked on load and after each wish: is the magic there at all (on, a
+        // model, budget for one more request, global daily limit not reached), and has this visitor
+        // used up today's wishes? Two booleans, no counts, nothing about the spend.
         if (req.method === "GET") {
-            const available = s.enabled && !!llm && budget.reserve(worstCase);
+            const available = s.enabled && !!llm && !global.dayLimited("all") && budget.reserve(worstCase);
             if (available) budget.release(worstCase);
-            return send(res, 200, { available, v: VERSION }, cors);
+            const limited = available && perIp.dayLimited(hash(clientIp(req)));
+            return send(res, 200, { available, limited, v: VERSION }, cors);
         }
         if (req.method === "OPTIONS") {
             if (!originOk) return fail(res, 403, "forbidden", "origin not allowed");
@@ -188,7 +198,7 @@ export function createProxy(settings, { llm, now = Date.now, log = (m) => consol
 
         // Limits. Per-IP first so one visitor can't use up the global allowance.
         const ipKey = hash(clientIp(req));
-        const ipHit = perIp.hit(ipKey);
+        const ipHit = (feedback ? perIpFix : perIp).hit(ipKey);
         if (!ipHit.ok)
             return fail(res, 429, "rate_limited", ipHit.scope === "day" ? "that's enough magic for today. come back tomorrow." : `slow down a little. try again in ${ipHit.retryAfter}s.`, {
                 ...cors,

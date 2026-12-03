@@ -147,7 +147,7 @@ export function expectedTexts(doc) {
 // - a gesture token: opening a link or the wish window needs a real click or key press (isTrusted,
 //   seen first because these listeners are registered first) in the last 1.5 s, one action per
 //   gesture. Generated code can't flood the parent with links or reopen the wish window.
-const BOOTSTRAP = (parentOrigin, expected, key) => `(() => {
+const BOOTSTRAP = (parentOrigin, expected, key, status) => `(() => {
   "use strict";
   const P = window.parent, O = ${JSON.stringify(parentOrigin)}, EXPECTED = ${JSON.stringify(expected)}, KEY = ${JSON.stringify(key)};
   const send = (m) => { try { P.postMessage(Object.assign({ magicSandbox: 1, k: KEY }, m), O); } catch {} };
@@ -195,6 +195,7 @@ const BOOTSTRAP = (parentOrigin, expected, key) => `(() => {
   Object.defineProperty(window, "__sandbox", { value: Object.freeze({
     prompt: (text) => { if (allowed()) send({ t: "prompt", text: String(text || "").slice(0, 280) }); },
     open,
+    status: ${JSON.stringify(status)},
   }) });
   try { document.currentScript.remove(); } catch {}
 })();`;
@@ -206,13 +207,13 @@ const safeScript = (s) =>
         .replace(/<\/(script)/gi, "<\\/$1")
         .replace(/<!--/g, "<\\!--");
 
-export function buildSrcdoc(a, version, parentOrigin = location.origin, key = "") {
+export function buildSrcdoc(a, version, parentOrigin = location.origin, key = "", status = "on") {
     return (
         `<!doctype html><html lang="en" class="${a.htmlClass}"><head><meta charset="utf-8">` +
         `<meta http-equiv="Content-Security-Policy" content="${CSP}">` +
         `<meta name="viewport" content="width=device-width, initial-scale=1">` +
         `<meta name="referrer" content="no-referrer">` +
-        `<script>${safeScript(BOOTSTRAP(parentOrigin, a.expected, key))}</script>` +
+        `<script>${safeScript(BOOTSTRAP(parentOrigin, a.expected, key, ["on", "limited", "off"].includes(status) ? status : "off"))}</script>` +
         `<style>${safeStyle(a.css)}</style>` +
         `<style id="magic-style">${safeStyle(version.css)}</style>` +
         `</head><body class="${a.bodyClass}">${a.body}${version.html}` +

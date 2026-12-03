@@ -32,12 +32,13 @@ Contents:
 1. **Entry point.** A chip above the hero terminal says "✦ Don't like this page? Make a wish →" ("Restyle this page with a wish" on phones). Typing `magic` (or `wish`, `restyle`) in the terminal does the same; `magic make it pink` opens the window with the text filled in, but never casts it by itself.
 2. **The wish window.** The one place a wish is typed: a modal dialog ("✦ Make a wish"), a centred card on wide screens and a bottom sheet on phones. It has a text field, five idea chips, the fine print (the text goes to an AI service through this site's server) and **cast ✦**. Enter casts, Shift+Enter adds a line. While it is open, everything behind it (the page, the hero terminal, the visitor's version in the frame) is inert, so no keystroke can land anywhere else. Esc, × or a click on the backdrop closes it, and focus goes back to where the visitor came from (the chip, the terminal, the bar or the frame).
 3. **Progress and cancel.** While the spell is cast, the window shows one progress line (brewing, then checking the spell, then polishing, plus "the spell fizzled, trying again" if a retry was needed). The text field is disabled and a **cancel** button takes the focus; Esc cancels too. A cancelled wish changes nothing and keeps the text. On success the window closes and the new version shows.
-4. **The visitor's version.** The page switches to the new version. A sticky **Ember bar** sits at the top: "✦ Your own magical version · N changes" (one row of icons on phones). It holds:
+4. **The visitor's version.** The page switches to the new version. A fixed **Ember bar** sits at the top: "✦ Your own magical version · N changes" (one row of icons on phones). It holds:
    - **✦ make a wish**, which opens the wish window again;
    - **undo** and **redo**;
    - **hold to compare**, which shows the original while held;
    - **reset to original**, which can itself be undone.
 5. **Reloads keep it.** The version survives reloads in the same tab. Closing the tab forgets it.
+6. **Only when it's there.** On load the page asks `GET /api/magic` whether the feature is available (two booleans: `available`, `limited`; no counts, nothing about the spend). If the magic is switched off, out of budget, at its global daily limit or the server can't be reached, there is no chip, no `magic` command and no wish button: the page looks like it never had the feature. It fails closed: no answer within 3 s means off. If only this visitor has used up today's wishes, the chip says "You've used today's wishes. Back tomorrow" and the wish window shows that message instead of a text field. The state is checked again after every wish. Undo, redo, compare and reset of a version the visitor already has always keep working.
 
 On phones, the bar uses two rows with short labels.
 
@@ -141,7 +142,7 @@ All of these are enforced in the proxy, in this order:
 | Kill switch | `MAGIC_ENABLED=0` |
 | Origin allow-list (plus `Sec-Fetch-Site`) | `https://mlrjs.de` |
 | Body size / prompt length | 64 KB / 280 characters |
-| Per-IP rate limit (salted, daily-rotating hash, never the raw IP) | 4 per minute, 30 per day |
+| Per-IP rate limit (salted, daily-rotating hash, never the raw IP) | 4 per minute, 50 wishes per day; the browser's automatic "put the CV back" round has its own bucket of the same size, so it never eats a visitor's wishes |
 | Global rate limit | 30 per minute, 600 per day |
 | Concurrent requests | 4 |
 | Daily spend cap (reserves the worst case before the call, counts real token usage after) | $1 per UTC day |
@@ -152,7 +153,7 @@ All of these are enforced in the proxy, in this order:
 
 - a typical wish costs about $0.002 to $0.004;
 - the worst case (two author and four reviewer calls at full size) is about $0.03;
-- the defaults cap one IP at about $0.85 a day and everyone together at $1 a day;
+- per IP, the limits allow 50 wishes and 50 fix rounds a day (about $0.20 at typical cost); the global cap of $1 a day holds whatever any single IP does;
 - with `MAGIC_RETRY_MODEL=claude-sonnet-5-5`, first tries cost the same, a retried wish about $0.06 to $0.10, and the worst case reserved per request rises to about $0.20.
 
 On top of this, set a monthly spend limit on a dedicated Anthropic workspace. That cap holds even if the proxy has a bug.
@@ -288,5 +289,5 @@ node test/mocks/mocks.mjs http://localhost:3000 /some/dir   # the UX alternative
 - **The automatic "put the CV back" retry counts against the visitor's rate limit.**
 - **The guard is a deny-list and can be bypassed by obfuscation.** That only means the sandbox, not the guard, stops the code (see the probe test).
 - **Haiku 5.5 is the default** for speed and cost. A bigger model gives more ambitious results (games) at a higher price per wish. Change `MAGIC_MODEL` and the `PRICE_*` variables.
-- **The chip is always shown,** even when the proxy is off. The first wish then gets a clear "the magic isn't set up" answer. The alternative, an extra `GET /api/magic` on every page load to hide the chip, was rejected to keep the default page request-free.
+- **The chip shows only when the magic is available** (Jannes, 2026-12-03). This costs one small `GET /api/magic` per page load, answered by this site's own server, no cookies, no data stored. Earlier the chip was always shown to keep the default page request-free.
 - **The Datenschutz text is a draft.** Please verify the parts on third-country transfer and retention at Anthropic.

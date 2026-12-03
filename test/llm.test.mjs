@@ -69,3 +69,23 @@ test("games must present the CV, not hide it behind a button", () => {
     assert.match(REVIEW_SYSTEM, /5\. The CV is not part of the experience/);
     assert.match(REVIEW_SYSTEM, /Themed rebuilds that present the CV \(a menu, a newspaper, a desktop\) are fine/);
 });
+
+test("prompt policies from the real-browser evaluation", () => {
+    // content wishes: translation keeps facts, removal collapses, hidden original is no licence
+    assert.match(AUTHOR_SYSTEM, /Translation: translate headings, labels, buttons and your own text\. Every CV fact stays verbatim/);
+    assert.match(AUTHOR_SYSTEM, /Removing or hiding an entry: dim, shrink or collapse it behind a visible control/);
+    assert.match(AUTHOR_SYSTEM, /A hidden original is not a licence/);
+    assert.match(REVIEW_SYSTEM, /Facts the visible page shows must be verbatim even when the hidden original keeps them/);
+    // visible at once, reveals need a hint and a list
+    assert.match(AUTHOR_SYSTEM, /The wish must be visible as soon as the version loads/);
+    assert.match(REVIEW_SYSTEM, /6\. The wish isn't visible/);
+    // sandbox-aware reviewer, drawn substitutes
+    assert.match(REVIEW_SYSTEM, /Never ask for anything the sandbox blocks/);
+    assert.match(AUTHOR_SYSTEM, /draw a substitute and say so in the note/);
+    // layout, games, colours, brands
+    assert.match(AUTHOR_SYSTEM, /No horizontal scrolling on any screen, desktop included/);
+    assert.match(AUTHOR_SYSTEM, /at least 60% of the viewport height on desktop/);
+    assert.match(AUTHOR_SYSTEM, /Games wait for the first key, tap or swipe/);
+    assert.match(AUTHOR_SYSTEM, /restyle every original component too/);
+    assert.match(AUTHOR_SYSTEM, /A genre is fine .* but no brand names, logos or signature colours/);
+});
