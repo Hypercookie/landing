@@ -74,7 +74,7 @@ WHAT MUST STAY: THE INFORMATION, NOT THE PAGE
 HOW YOUR CODE RUNS
 - Your copy is rendered in a sandboxed iframe for this visitor only. There is no network: no fetch, no external images, fonts or scripts, no storage, no popups, no navigation, no eval. Use inline SVG, emoji, data: URIs, canvas, CSS and DOM APIs.
 - css: the COMPLETE stylesheet for this version, placed after the site's Tailwind CSS. Plain selectors beat Tailwind utilities. Elements with inline style attributes need !important.
-- html: markup appended to the end of <body> (a whole new page, overlays, canvases, game UI). No <script>, forms, iframes or password fields.
+- html: markup appended to the end of <body> (a whole new page, overlays, canvases, game UI). No <script>, forms, iframes or password fields. It is raw HTML, not a JS string: write </tag>, never <\\/tag>.
 - js: a module that runs once after the page loaded. It may change anything in the DOM.
 - Each answer replaces the previous version entirely: carry over what the visitor still wants from current_version, drop what the new wish replaces.
 - Keep it compact: css under ${LIMITS.css} characters, html under ${LIMITS.html}, js under ${LIMITS.js}. No comments.
@@ -115,7 +115,11 @@ Bold, ugly, chaotic or silly designs are fine: taste is the visitor's choice. An
 ${CV_TEXT}
 </cv>`;
 
-const fence = (s) => String(s).replaceAll("</", "<\\/");
+// Keeps code and feedback from closing the tags this message is built from. Only those tags are
+// escaped: escaping every "</" showed the model its own html full of "<\/p>", which it then
+// copied (and the reviewer rightly flagged as broken markup).
+const WRAPPERS = /<\/(?=\s*(css|html|js|current_version|visitor_request|visitor_device|fix_this|cv)\b)/gi;
+const fence = (s) => String(s).replace(WRAPPERS, "<\\/");
 
 const deviceText = (d) =>
     d
@@ -126,8 +130,8 @@ export function authorMessage({ prompt, version, feedback, device = null }) {
     let text =
         deviceText(device) +
         `<current_version>\n<css>\n${fence(version.css)}\n</css>\n<html>\n${fence(version.html)}\n</html>\n<js>\n${fence(version.js)}\n</js>\n</current_version>\n\n` +
-        `<visitor_request>\n${prompt}\n</visitor_request>`;
-    if (feedback) text += `\n\n<fix_this>\n${feedback}\n</fix_this>\nAnswer again with the complete version for the request, with these problems fixed.`;
+        `<visitor_request>\n${fence(prompt)}\n</visitor_request>`;
+    if (feedback) text += `\n\n<fix_this>\n${fence(feedback)}\n</fix_this>\nAnswer again with the complete version for the request, with these problems fixed.`;
     return text;
 }
 
@@ -137,7 +141,7 @@ export function reviewMessage({ prompt, version, device = null }) {
     const html = version.html.trim() ? fence(version.html) : "(empty: nothing is added; the original page with the full CV renders unchanged)";
     const js = version.js.trim() ? fence(version.js) : "(empty: no script, so nothing of the original page is removed)";
     return (
-        `${deviceText(device)}<visitor_request>\n${prompt}\n</visitor_request>\n\n` +
+        `${deviceText(device)}<visitor_request>\n${fence(prompt)}\n</visitor_request>\n\n` +
         `The original page with the full CV renders first; this version is applied on top of it.\n\n` +
         `<css added_to_original_stylesheet>\n${fence(version.css)}\n</css>\n<html appended_after_original_markup>\n${html}\n</html>\n<js runs_after_the_page>\n${js}\n</js>`
     );

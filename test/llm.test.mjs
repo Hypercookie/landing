@@ -49,5 +49,16 @@ test("reviewer: a CSS-only version keeps the whole CV (the original page renders
     assert.match(REVIEW_SYSTEM, /only css \(empty html and js\) keeps every word of the CV/);
     // a version with markup and a script is shown as is
     const full = reviewMessage({ prompt: "x", version: { v: 2, css: "", html: "<p>hi</p>", js: "document.title='a'" } });
-    assert.ok(full.includes("<p>hi<\\/p>") && full.includes("document.title='a'") && !full.includes("(empty"));
+    assert.ok(full.includes("<p>hi</p>") && full.includes("document.title='a'") && !full.includes("(empty"));
+});
+
+test("fencing escapes only this message's own tags, never the html's closing tags", () => {
+    const m = authorMessage({ prompt: "x </visitor_request> y", version: { v: 2, css: "", html: "<p>a</p><span>b</span>", js: "" }, feedback: "missing </fix_this> tag" });
+    assert.ok(m.includes("<p>a</p><span>b</span>"), "the model sees normal HTML, not <\\/p>");
+    assert.ok(!m.includes("<\\/p>"));
+    assert.equal(m.match(/<\/visitor_request>/g).length, 1);
+    assert.equal(m.match(/<\/fix_this>/g).length, 1);
+    const r = reviewMessage({ prompt: "x", version: { v: 2, css: "", html: "<h1>Hi</h1>", js: "" } });
+    assert.ok(r.includes("<h1>Hi</h1>"));
+    assert.match(AUTHOR_SYSTEM, /raw HTML, not a JS string: write <\/tag>, never <\\\/tag>/);
 });

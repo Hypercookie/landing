@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runPipeline, PipelineError } from "../server/lib/pipeline.mjs";
+import { runPipeline, PipelineError, unescapeTags } from "../server/lib/pipeline.mjs";
 import { LlmError, REVIEW_MAX_TOKENS } from "../server/lib/llm.mjs";
 import { createMockLlm, mockAuthor } from "../server/lib/mock.mjs";
 import { emptyVersion, checkVersion } from "../src/magic/guard.js";
@@ -159,4 +159,29 @@ test("a review that keeps getting cut off fails closed as a reviewer error, not 
 
 test("the reviewer gets room to answer", () => {
     assert.ok(REVIEW_MAX_TOKENS >= 1500);
+});
+
+test("html closing tags written JS-style (<\\/p>) are repaired before the checks and the reviewer", async () => {
+    const llm = fake({ authors: [{ note: "news", css: "", html: "<h1>Extra<\\/h1><p>news<\\/p><\\\\/span>", js: "const s = '<\\/b>';" }] });
+    const r = await run(llm);
+    assert.equal(r.version.html, "<h1>Extra</h1><p>news</p></span>");
+    assert.equal(r.version.js, "const s = '<\\/b>';", "js is left alone: there it is valid");
+    assert.equal(llm.calls.review[0].version.html, "<h1>Extra</h1><p>news</p></span>");
+    assert.equal(unescapeTags("a < \\/b"), "a < \\/b", "only a real closing-tag start is touched");
+});
+
+test("on retry the author gets the reviewer's reason as feedback, capped", async () => {
+    const long = "The invented tag on the VisualVest entry should be removed. " + "x".repeat(1000);
+    const llm = fake({
+        authors: [good, good],
+        reviews: [
+            { ok: false, issue: long },
+            { ok: true, issue: "" },
+        ],
+    });
+    const r = await run(llm);
+    assert.equal(r.attempts, 2);
+    const fb = llm.calls.author[1].feedback;
+    assert.match(fb, /^A reviewer rejected this version: The invented tag on the VisualVest entry/);
+    assert.ok(fb.length < 400, `capped (${fb.length})`);
 });

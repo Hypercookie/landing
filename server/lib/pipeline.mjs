@@ -34,7 +34,7 @@ export async function runPipeline({ llm, prompt, version, feedback = null, devic
         onStage("writing", { attempt });
         const res = await guarded(() => llm.author({ prompt, version, feedback, device }, (chars) => onStage("writing", { attempt, chars })), onUsage);
         const d = res.data ?? {};
-        const next = { v: VERSION, css: str(d.css), html: str(d.html), js: str(d.js) };
+        const next = { v: VERSION, css: str(d.css), html: unescapeTags(str(d.html)), js: str(d.js) };
         const note = cleanNote(d.note);
         if (res.data === undefined) {
             last = "The answer was cut off (too long) or not valid JSON. Write much more compact code: drop CSS from current_version that the new design no longer needs, no comments, short names.";
@@ -74,6 +74,11 @@ export async function runPipeline({ llm, prompt, version, feedback = null, devic
 }
 
 const str = (x) => (typeof x === "string" ? x : "");
+
+// Models sometimes write closing tags in the html field the way they would inside a JS string
+// ("<\/p>"). In plain HTML that is literal text and leaves the element open. A raw HTML fragment
+// never needs "<\/", so it is turned back into "</" before the checks and the reviewer see it.
+export const unescapeTags = (html) => html.replace(/<\\+\//g, "</");
 
 async function guarded(fn, onUsage) {
     try {
