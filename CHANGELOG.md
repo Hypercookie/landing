@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/Hypercookie/landing/compare/v2.0.0...v2.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **proxy:** drop npm, corepack and yarn from the runtime image ([#207](https://github.com/Hypercookie/landing/issues/207)) ([4236539](https://github.com/Hypercookie/landing/commit/4236539d6823a86b986b095aabcd09c875194f5d))
+
 ## [2.0.0](https://github.com/Hypercookie/landing/compare/v1.12.0...v2.0.0) (2026-12-03)
 
 
