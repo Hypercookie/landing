@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2](https://github.com/Hypercookie/landing/compare/v2.0.1...v2.0.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** routine dependency maintenance ([#211](https://github.com/Hypercookie/landing/issues/211)) ([e0607c9](https://github.com/Hypercookie/landing/commit/e0607c996189453b9d853b2a317a4e37d9d41e27))
+
 ## [2.0.1](https://github.com/Hypercookie/landing/compare/v2.0.0...v2.0.1) (2026-12-10)
 
 
