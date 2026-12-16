@@ -1,0 +1,6 @@
+# robots.txt for faustinus.eu (RFC 9309)
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://faustinus.eu/sitemap.xml

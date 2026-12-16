@@ -36,6 +36,7 @@ This is a single-page static portfolio site with no framework or bundler.
 
 - **`src/index.html`** — the entire page; header + hero section + experience timeline + footer
 - **`src/impressum.html`**, **`src/datenschutz.html`** — legal pages (German), styled with `.legal`
+- **`src/robots.txt`**, **`src/sitemap.xml`**: crawler rules (RFC 9309; `/api/` disallowed) and the sitemap it references. Add new pages to the sitemap. Cloudflare's managed robots.txt prepends its content-signal comments to this file. The root `httpd.conf` (copied into the image, not served) adds MIME types busybox lacks (`.xml`, `.webmanifest`, `.woff2`)
 - **`src/styles.css`** — Tailwind v4 source: self-hosted fonts, Faustinus `@theme` tokens, a few hand-written rules
 - **`src/output.css`** — compiled output, committed and served directly
 - **`src/script.js`** — footer year, hero terminal, live rack. The rack (hover/click) and `kubectl get nodes` fetch `/api/rack` on the same origin (served by `apps/rack-status` in the faustinus/cloud repo): real Ready/CPU/memory of the three servers. On timeout (1.5 s), error, invalid shape or data older than 2 min the rack shows its static default again

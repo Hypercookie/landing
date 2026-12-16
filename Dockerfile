@@ -9,3 +9,5 @@ RUN node scripts/build.mjs
 
 FROM lipanski/docker-static-website:2.6.0
 COPY --from=build /app/dist/ ./
+# MIME types for sitemap.xml, the web manifest and the fonts (busybox only knows a few)
+COPY httpd.conf ./
