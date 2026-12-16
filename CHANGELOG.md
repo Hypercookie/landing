@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/Hypercookie/landing/compare/v2.0.2...v2.1.0) (2026-12-16)
+
+
+### Features
+
+* serve robots.txt and sitemap.xml ([#213](https://github.com/Hypercookie/landing/issues/213)) ([d636191](https://github.com/Hypercookie/landing/commit/d63619113f73f21447db6925672397fba80961b7))
+
 ## [2.0.2](https://github.com/Hypercookie/landing/compare/v2.0.1...v2.0.2) (2026-12-14)
 
 
