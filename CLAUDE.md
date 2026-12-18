@@ -35,7 +35,8 @@ The compiled `src/output.css` is committed to the repository (unminified, for de
 This is a single-page static portfolio site with no framework or bundler.
 
 - **`src/index.html`** — the entire page; header + hero section + experience timeline + footer
-- **`src/impressum.html`**, **`src/datenschutz.html`** — legal pages (German), styled with `.legal`
+- **`src/impressum.html`**, **`src/datenschutz.html`** — legal pages (German), styled with `.legal`. The postal address is NOT in the repo (public): a `<!-- LEGAL_ADDRESS ... -->` marker that `scripts/build.mjs` replaces from `LEGAL_ADDRESS` (env) or `LEGAL_ADDRESS_FILE` (the Docker build mounts the `LEGAL_ADDRESS` Actions secret there; the published image sets `REQUIRE_LEGAL_ADDRESS=1`). Never commit personal data
+- **`docs/`** — `make-a-wish.md` (the feature's operator guide) and `screenshots/` (small WebP shots used by the README only; other review screenshots never go into the repo)
 - **`src/robots.txt`**, **`src/sitemap.xml`**: crawler rules (RFC 9309; `/api/` disallowed) and the sitemap it references. Add new pages to the sitemap. Cloudflare's managed robots.txt prepends its content-signal comments to this file. The root `httpd.conf` (copied into the image, not served) adds MIME types busybox lacks (`.xml`, `.webmanifest`, `.woff2`)
 - **`src/styles.css`** — Tailwind v4 source: self-hosted fonts, Faustinus `@theme` tokens, a few hand-written rules
 - **`src/output.css`** — compiled output, committed and served directly
