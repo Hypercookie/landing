@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200" role="img" aria-label="The pad is split into a small setup area and two halves. Alice only writes in the first half, Bob only in the second; each half is used from left to right and used bytes are shredded">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.ln{stroke:#6B7280;fill:none;stroke-width:1.5}
+.fg{fill:#0B0D12} .bgf{fill:#EDE8DF}
+.cell{fill:none;stroke:#6B7280;stroke-width:1.2}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F} .fg{fill:#EDE8DF} .bgf{fill:#0B0D12}}
+.used{fill:#6B7280;opacity:.35}@keyframes ga{0%{width:0}90%,100%{width:259px}}@keyframes gb{0%{width:0}90%,100%{width:173px}}@keyframes pa{0%{transform:translateX(0)}90%,100%{transform:translateX(259px)}}@keyframes pb{0%{transform:translateX(0)}90%,100%{transform:translateX(173px)}}.ua{animation:ga 12s steps(18) infinite} .ub{animation:gb 12s steps(12) infinite}.pa{animation:pa 12s steps(18) infinite} .pb{animation:pb 12s steps(12) infinite}@media (prefers-reduced-motion:reduce){.ua{width:259px} .ub{width:173px}.pa{transform:translateX(259px)} .pb{transform:translateX(173px)}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<rect x="20" y="70" width="36" height="44" rx="14" class="m" opacity=".5"/>
+<rect x="60" y="70" width="356.0" height="44" rx="14" class="cell"/>
+<rect x="420.0" y="70" width="356.0" height="44" rx="14" class="cell"/>
+<clipPath id="ca"><rect x="60" y="70" width="356.0" height="44" rx="14"/></clipPath>
+<clipPath id="cb"><rect x="420.0" y="70" width="356.0" height="44" rx="14"/></clipPath>
+<rect class="used ua" x="60" y="70" width="0" height="44" clip-path="url(#ca)"/>
+<rect class="used ub" x="420.0" y="70" width="0" height="44" clip-path="url(#cb)"/>
+<g class="pa"><path d="M60 64v56" stroke="#FF5A1F" stroke-width="3"/><text x="60" y="56" text-anchor="middle" class="e" font-size="14">offset</text></g>
+<g class="pb"><path d="M420.0 64v56" stroke="#FF5A1F" stroke-width="3"/><text x="420.0" y="56" text-anchor="middle" class="e" font-size="14">offset</text></g>
+<text x="240.0" y="146" text-anchor="middle" font-size="16">Alice writes here only →</text>
+<text x="600.0" y="146" text-anchor="middle" font-size="16">Bob writes here only →</text>
+<text x="38.0" y="146" text-anchor="middle" class="m" font-size="12">setup</text>
+<rect x="20" y="170" width="26" height="16" rx="5" class="used"/><text x="56" y="183" class="m" font-size="14">used and shredded</text>
+<rect x="260" y="170" width="26" height="16" rx="5" class="cell"/><text x="296" y="183" class="m" font-size="14">still unused</text>
+</svg>

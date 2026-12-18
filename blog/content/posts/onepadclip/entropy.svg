@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 356" role="img" aria-label="Credited entropy per raw stream against NIST's lowest estimate. Before the cap, centre red was credited 3.96 bits against an estimate of 2.95; after it, every credit is below its estimate">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.ln{stroke:#6B7280;fill:none;stroke-width:1.5}
+.fg{fill:#0B0D12} .bgf{fill:#EDE8DF}
+.cell{fill:none;stroke:#6B7280;stroke-width:1.2}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F} .fg{fill:#EDE8DF} .bgf{fill:#0B0D12}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<path d="M160 50V302" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="160" y="322" text-anchor="middle" class="m" font-size="13">0</text>
+<path d="M300 50V302" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="300" y="322" text-anchor="middle" class="m" font-size="13">2</text>
+<path d="M440 50V302" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="440" y="322" text-anchor="middle" class="m" font-size="13">4</text>
+<path d="M580 50V302" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="580" y="322" text-anchor="middle" class="m" font-size="13">6</text>
+<path d="M720 50V302" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="720" y="322" text-anchor="middle" class="m" font-size="13">8</text>
+<text x="440" y="344" text-anchor="middle" class="m s" font-size="14">bits of min-entropy per sample</text>
+<text x="150" y="69" text-anchor="end" font-size="14" class="s">centre red</text>
+<path d="M160.0 64H366.5" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
+<path d="M366.5 53v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="437.2" cy="64" r="6" fill="none" stroke="#6B7280" stroke-width="2"/>
+<circle cx="335.0" cy="64" r="6" class="e"/>
+<text x="380.5" y="69" font-size="12" class="m">2.95</text>
+<text x="449.2" y="52" font-size="12" class="m">3.96 before: too high</text>
+<text x="150" y="111" text-anchor="end" font-size="14" class="s">centre green 1</text>
+<path d="M160.0 106H628.3" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
+<path d="M628.3 95v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="440.0" cy="106" r="6" class="e"/>
+<text x="642.3" y="111" font-size="12" class="m">6.69</text>
+<text x="150" y="153" text-anchor="end" font-size="14" class="s">centre green 2</text>
+<path d="M160.0 148H617.8" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
+<path d="M617.8 137v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="440.0" cy="148" r="6" class="e"/>
+<text x="631.8" y="153" font-size="12" class="m">6.54</text>
+<text x="150" y="195" text-anchor="end" font-size="14" class="s">centre blue</text>
+<path d="M160.0 190H393.1" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
+<path d="M393.1 179v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="387.5" cy="190" r="6" fill="none" stroke="#6B7280" stroke-width="2"/>
+<circle cx="370.0" cy="190" r="6" class="e"/>
+<text x="407.1" y="195" font-size="12" class="m">3.33</text>
+<text x="150" y="237" text-anchor="end" font-size="14" class="s">corner red</text>
+<path d="M160.0 232H363.7" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
+<path d="M363.7 221v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="335.0" cy="232" r="6" fill="none" stroke="#6B7280" stroke-width="2"/>
+<circle cx="332.2" cy="232" r="6" class="e"/>
+<text x="377.7" y="237" font-size="12" class="m">2.91</text>
+<text x="150" y="279" text-anchor="end" font-size="14" class="s">corner blue</text>
+<path d="M160.0 274H358.1" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
+<path d="M358.1 263v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="335.0" cy="274" r="6" class="e"/>
+<text x="372.1" y="279" font-size="12" class="m">2.83</text>
+<circle cx="166" cy="18" r="6" class="e"/><text x="178" y="23" font-size="13" class="s">credit now</text>
+<circle cx="296" cy="18" r="6" fill="none" stroke="#6B7280" stroke-width="2"/><text x="308" y="23" font-size="13" class="s">credit before the cap</text>
+<path d="M476 9v18" stroke="#6B7280" stroke-width="2.5"/><text x="486" y="23" font-size="13" class="s">lowest NIST estimate</text>
+</svg>

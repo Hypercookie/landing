@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" role="img" aria-label="With one relay C, the new key passes through C. With two relays, each carries one XOR share and sees only random noise; B combines them">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.ln{stroke:#6B7280;fill:none;stroke-width:1.5}
+.fg{fill:#0B0D12} .bgf{fill:#EDE8DF}
+.cell{fill:none;stroke:#6B7280;stroke-width:1.2}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F} .fg{fill:#EDE8DF} .bgf{fill:#0B0D12}}
+@keyframes mv{0%{offset-distance:0%;opacity:0}8%{opacity:1}85%{opacity:1}100%{offset-distance:100%;opacity:0}}.dot{fill:#FF5A1F;animation:mv 4s linear infinite}@media (prefers-reduced-motion:reduce){.dot{display:none}}.nd{fill:none;stroke-width:1.5}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<path class="ln" d="M84 120 L174 80"/><circle class="dot" r="6" style="offset-path:path('M84 120 L174 80');animation-delay:0s"/>
+<path class="ln" d="M226 80 L316 120"/><circle class="dot" r="6" style="offset-path:path('M226 80 L316 120');animation-delay:2.0s"/>
+<rect x="26" y="120" width="68" height="40" rx="20" stroke="#6B7280" class="nd" stroke-width="1.5"/><text x="60" y="146" text-anchor="middle" font-size="17" font-weight="600" class="">A</text>
+<rect x="166" y="40" width="68" height="40" rx="20" stroke="#FF5A1F" class="nd" stroke-width="2.5"/><text x="200" y="66" text-anchor="middle" font-size="17" font-weight="600" class="e">C</text>
+<rect x="306" y="120" width="68" height="40" rx="20" stroke="#6B7280" class="nd" stroke-width="1.5"/><text x="340" y="146" text-anchor="middle" font-size="17" font-weight="600" class="">B</text>
+<text x="200" y="26" text-anchor="middle" class="e" font-size="15">sees k</text>
+<text x="200" y="215" text-anchor="middle" class="m s" font-size="15">one relay: C can read the new key</text>
+<path class="ln" d="M524 107 L612 66"/><circle class="dot" r="6" style="offset-path:path('M524 107 L612 66');animation-delay:0s"/>
+<path class="ln" d="M668 66 L756 107"/><circle class="dot" r="6" style="offset-path:path('M668 66 L756 107');animation-delay:2.0s"/>
+<path class="ln" d="M524 143 L612 184"/><circle class="dot" r="6" style="offset-path:path('M524 143 L612 184');animation-delay:0.3s"/>
+<path class="ln" d="M668 184 L756 143"/><circle class="dot" r="6" style="offset-path:path('M668 184 L756 143');animation-delay:2.3s"/>
+<rect x="466" y="105" width="68" height="40" rx="20" stroke="#6B7280" class="nd" stroke-width="1.5"/><text x="500" y="131" text-anchor="middle" font-size="17" font-weight="600" class="">A</text>
+<rect x="606" y="30" width="68" height="40" rx="20" stroke="#6B7280" class="nd" stroke-width="1.5"/><text x="640" y="56" text-anchor="middle" font-size="17" font-weight="600" class="">C₁</text>
+<rect x="606" y="180" width="68" height="40" rx="20" stroke="#6B7280" class="nd" stroke-width="1.5"/><text x="640" y="206" text-anchor="middle" font-size="17" font-weight="600" class="">C₂</text>
+<rect x="746" y="105" width="68" height="40" rx="20" stroke="#6B7280" class="nd" stroke-width="1.5"/><text x="780" y="131" text-anchor="middle" font-size="17" font-weight="600" class="">B</text>
+<text x="684" y="55" class="m" font-size="14">sees k₁</text>
+<text x="684" y="205" class="m" font-size="14">sees k₂</text>
+<text x="780" y="169" text-anchor="middle" class="e" font-size="15">k = k₁ ⊕ k₂</text>
+<text x="640" y="245" text-anchor="middle" class="m s" font-size="15">two relays: each sees only noise</text>
+</svg>
