@@ -35,6 +35,29 @@ const html = {
     minifyJS: true,
 };
 
+// The postal address on the legal pages (Impressum, Datenschutz) is not in the public repository:
+// the sources carry a marker comment, and the build puts the address in its place. It comes from
+// LEGAL_ADDRESS (lines separated by newlines) or the file LEGAL_ADDRESS_FILE (the Docker build
+// mounts the LEGAL_ADDRESS Actions secret there). REQUIRE_LEGAL_ADDRESS=1 (the published image)
+// fails the build without it; otherwise a visible placeholder goes in.
+const ADDRESS_MARKER = /<!-- LEGAL_ADDRESS\b[^>]*-->/g;
+async function legalAddress() {
+    let raw = process.env.LEGAL_ADDRESS || "";
+    if (!raw && process.env.LEGAL_ADDRESS_FILE) raw = await readFile(process.env.LEGAL_ADDRESS_FILE, "utf8").catch(() => "");
+    const lines = raw
+        .split(/\r?\n|\\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    if (!lines.length) {
+        if (process.env.REQUIRE_LEGAL_ADDRESS === "1") throw new Error("LEGAL_ADDRESS is required for this build (Impressum and Datenschutz need a postal address)");
+        console.warn("build: LEGAL_ADDRESS not set, the legal pages get a placeholder");
+        lines.push("[Anschrift: LEGAL_ADDRESS nicht gesetzt]");
+    }
+    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return lines.map((l) => `${esc(l)}<br/>`).join("\n");
+}
+const ADDRESS = await legalAddress();
+
 async function files(dir) {
     const out = [];
     for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -55,7 +78,8 @@ for (const f of await files(SRC)) {
     const dest = join(OUT, rel);
     await mkdir(join(dest, ".."), { recursive: true });
     const ext = extname(f);
-    const src = await readFile(f, "utf8").catch(() => null);
+    let src = await readFile(f, "utf8").catch(() => null);
+    if (ext === ".html") src = src.replace(ADDRESS_MARKER, ADDRESS);
     let min = null;
     if (ext === ".js") min = await minify.js(src, { js: { type: "terser", terser } });
     else if (ext === ".html") min = await minify.html(src, { html });

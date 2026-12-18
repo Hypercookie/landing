@@ -147,6 +147,11 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # the Impressum/Datenschutz postal address, kept out of the public repository
+          secrets: |
+            legal_address=${{ secrets.LEGAL_ADDRESS }}
+          build-args: |
+            REQUIRE_LEGAL_ADDRESS=1
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
