@@ -2,7 +2,7 @@
 # the same static server as the landing page delivers them. Build from the repository root
 # (the blog mounts the landing page's fonts and icons from src/):
 #   docker build -f blog/Dockerfile -t landing-blog .
-FROM ghcr.io/gohugoio/hugo:v0.165.0 AS build
+FROM ghcr.io/gohugoio/hugo:v0.172.3 AS build
 WORKDIR /project
 COPY --chown=hugo:hugo src/fonts/ ./src/fonts/
 COPY --chown=hugo:hugo src/favicon.ico src/favicon.svg src/apple-touch-icon.png ./src/
