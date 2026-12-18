@@ -5,6 +5,7 @@
 @source not "../test";
 @source not "../scripts";
 @source not "../README.md";
+@source not "../blog";
 
 /* Inter + JetBrains Mono, self-hosted (SIL OFL 1.1, see fonts/OFL-*.txt). No requests to third parties. */
 @font-face {
