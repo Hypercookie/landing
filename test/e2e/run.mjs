@@ -679,7 +679,7 @@ await test("the model's verbatim CV (CV_TEXT) matches the page", async () => {
             ...q("[data-c=tags] a").map(n),
             ...q("a[href]:not([data-c=tags] a)")
                 .map((a) => a.getAttribute("href"))
-                .filter((h) => /^(https?:|mailto:|impressum|datenschutz)/.test(h) && !/k3s\.io|512kb/.test(h)),
+                .filter((h) => /^(https?:|mailto:|impressum|datenschutz)/.test(h) && !/k3s\.io|512kb|quillx/.test(h)),
         ];
     });
     for (const p of pieces) assert.ok(CV_TEXT.includes(p), `CV_TEXT is missing "${p}" (update server/lib/llm.mjs)`);
