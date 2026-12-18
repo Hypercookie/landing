@@ -21,13 +21,13 @@ if grep -rlqE '<script' "$out" --include='*.html' || [ -n "$(find "$out" -name '
 fi
 
 # 3. KaTeX: the vendored stylesheet in static/katex must fit the HTML that Hugo's embedded KaTeX
-#    writes. KaTeX 0.17+ renamed its classes (.base -> .katex-base); if Hugo moved on, update static/katex.
-if grep -rqE 'class="(katex-base|katex-strut)' "$out" --include='*.html'; then
-  echo "Hugo's KaTeX is newer than static/katex (0.16): vendor the matching katex.min.css and fonts."; fail=1
-fi
-if grep -rq 'class="katex' "$out" --include='*.html' && ! grep -rqE 'class="base"' "$out" --include='*.html'; then
-  echo "Math was rendered without the KaTeX 0.16 classes static/katex expects."; fail=1
-fi
+#    writes. KaTeX renames its layout classes between versions (0.16 .base, 0.18 .katex-base): every
+#    one the HTML uses must be styled. If Hugo moved on, vendor the matching static/katex.
+css="$out/katex/katex.min.css"
+for c in $(grep -rhoE 'class="(katex-)?(base|strut)"' "$out" --include='*.html' | sed -E 's/class="([^"]*)"/\1/' | sort -u); do
+  grep -qE "\.$c[{,:. ]" "$css" || {
+    echo "Math uses class $c, which static/katex does not style: vendor the KaTeX that Hugo embeds."; fail=1; }
+done
 
 # 4. Every local file the CSS points at exists (fonts are mounted from ../src/fonts).
 for u in $(grep -rhoE 'url\("?/[^")]+' "$out" --include='*.css' | sed -E 's/^url\("?//' | sort -u); do

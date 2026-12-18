@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 220" role="img" aria-label="One ciphertext decrypts to ATTACK AT DAWN with one key and to RETREAT AT TEN with another">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.ln{stroke:#6B7280;fill:none;stroke-width:1.5}
+.fg{fill:#0B0D12} .bgf{fill:#EDE8DF}
+.cell{fill:none;stroke:#6B7280;stroke-width:1.2}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F} .fg{fill:#EDE8DF} .bgf{fill:#0B0D12}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<text x="20" y="40" class="m" font-size="15">ciphertext</text>
+<text x="170" y="40" font-size="17" font-weight="600">e4 19 9e 59 66 7b 9b 5c 39 33 68 9f 81 6d</text>
+<path class="ln" d="M330 58 L140 104 M430 58 L520 104"/>
+<text x="20" y="130" class="m" font-size="15">⊕ key 1</text>
+<text x="20" y="154" class="m" font-size="13">a5 4d ca 18 25 30 bb…</text>
+<text x="20" y="196" font-size="22" font-weight="700" class="e">ATTACK AT DAWN</text>
+<text x="440" y="130" class="m" font-size="15">⊕ key 2</text>
+<text x="440" y="154" class="m" font-size="13">b6 5c ca 0b 23 3a cf…</text>
+<text x="440" y="196" font-size="22" font-weight="700" class="e">RETREAT AT TEN</text>
+</svg>

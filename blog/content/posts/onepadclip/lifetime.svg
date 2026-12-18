@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 270" role="img" aria-label="How long a 1 GiB pad lasts at a daily use per person: 20 texts 255 years, 200 texts 26 years, 200 texts and a 10 minute call 12 months, 200 texts and 5 photos 7 months, all of it 4 months">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.ln{stroke:#6B7280;fill:none;stroke-width:1.5}
+.fg{fill:#0B0D12} .bgf{fill:#EDE8DF}
+.cell{fill:none;stroke:#6B7280;stroke-width:1.2}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F} .fg{fill:#EDE8DF} .bgf{fill:#0B0D12}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<path d="M240 20V236" stroke="#6B7280" stroke-opacity=".25"/><text x="240" y="256" text-anchor="middle" class="m" font-size="13">10 days</text>
+<path d="M424 20V236" stroke="#6B7280" stroke-opacity=".25"/><text x="424" y="256" text-anchor="middle" class="m" font-size="13">1 year</text>
+<path d="M541 20V236" stroke="#6B7280" stroke-opacity=".25"/><text x="541" y="256" text-anchor="middle" class="m" font-size="13">10 years</text>
+<path d="M659 20V236" stroke="#6B7280" stroke-opacity=".25"/><text x="659" y="256" text-anchor="middle" class="m" font-size="13">100 years</text>
+<text x="230" y="35" text-anchor="end" font-size="14" class="s">20 texts</text>
+<rect x="240" y="19" width="466.4" height="22" rx="4" class="e"/>
+<text x="714.4" y="35" font-size="13">255 years</text>
+<text x="230" y="79" text-anchor="end" font-size="14" class="s">200 texts</text>
+<rect x="240" y="63" width="348.9" height="22" rx="4" class="e"/>
+<text x="596.9" y="79" font-size="13">26 years</text>
+<text x="230" y="123" text-anchor="end" font-size="14" class="s">200 texts + 10 min call</text>
+<rect x="240" y="107" width="182.7" height="22" rx="4" class="e"/>
+<text x="430.7" y="123" font-size="13">12 months</text>
+<text x="230" y="167" text-anchor="end" font-size="14" class="s">200 texts + 5 photos</text>
+<rect x="240" y="151" width="153.0" height="22" rx="4" class="e"/>
+<text x="401.0" y="167" font-size="13">7 months</text>
+<text x="230" y="211" text-anchor="end" font-size="14" class="s">+ 5 photos + 10 min call</text>
+<rect x="240" y="195" width="131.0" height="22" rx="4" class="e"/>
+<text x="379.0" y="211" font-size="13">4 months</text>
+</svg>

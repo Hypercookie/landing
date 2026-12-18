@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" role="img" aria-label="Commit then reveal: both phones first send a hash of their random contribution, then the contribution itself; the pad is the XOR of both">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.ln{stroke:#6B7280;fill:none;stroke-width:1.5}
+.fg{fill:#0B0D12} .bgf{fill:#EDE8DF}
+.cell{fill:none;stroke:#6B7280;stroke-width:1.2}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F} .fg{fill:#EDE8DF} .bgf{fill:#0B0D12}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<text x="120" y="30" text-anchor="middle" font-size="18" font-weight="700">Alice</text>
+<text x="600" y="30" text-anchor="middle" font-size="18" font-weight="700">Bob</text>
+<path class="ln" d="M120 42V300M600 42V300" stroke-dasharray="3 5"/>
+<text x="360.0" y="68" text-anchor="middle" class="m s" font-size="14">commit</text>
+<path d="M130 80H586m-9-6 9 6-9 6" stroke="#6B7280" stroke-width="1.6" fill="none"/><text x="190" y="75" font-size="15">H(a)</text>
+<path d="M590 102H134m9-6-9 6 9 6" stroke="#6B7280" stroke-width="1.6" fill="none"/><text x="530" y="97" text-anchor="end" font-size="15">H(b)</text>
+<text x="360.0" y="142" text-anchor="middle" class="m s" font-size="14">reveal</text>
+<path d="M130 154H586m-9-6 9 6-9 6" stroke="#6B7280" stroke-width="1.6" fill="none"/><text x="190" y="149" font-size="15">a</text>
+<path d="M590 176H134m9-6-9 6 9 6" stroke="#6B7280" stroke-width="1.6" fill="none"/><text x="530" y="171" text-anchor="end" font-size="15">b</text>
+<text x="360.0" y="216" text-anchor="middle" class="m s" font-size="14">check</text>
+<text x="120" y="242" text-anchor="middle" font-size="15">H(b) ok?</text>
+<text x="600" y="242" text-anchor="middle" font-size="15">H(a) ok?</text>
+<text x="360.0" y="308" text-anchor="middle" class="e" font-size="20" font-weight="700">pad = a ⊕ b</text>
+</svg>
