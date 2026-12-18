@@ -33,7 +33,7 @@ export const CV_TEXT = `name: Jannes Müller (logo text "jannes.müller")
 headline: Hey, I'm Jannes.
 intro: A Java backend developer based in Germany. M.Sc. Computer Science with a focus on graph databases, currently building things at VisualVest in Frankfurt.
 facts: based_in: Germany · degree: M.Sc. CS · focus: Graph DBs · now: VisualVest
-contact: email jannes@mlrjs.eu (link "mailto:jannes@mlrjs.eu", label "Contact me") · GitHub https://github.com/Hypercookie (label "GitHub ↗")
+contact: email jannes@mlrjs.eu (link "mailto:jannes@mlrjs.eu", label "Contact me") · GitHub https://github.com/Hypercookie (label "GitHub ↗") · blog https://blog.faustinus.eu/ (header link "blog", project write-ups)
 experience, newest first (organisation [link] · kind · role · dates · tags · thesis):
 1. VisualVest [https://www.visualvest.de/] · work · Java Backend Development · 2026 – present
 2. University of Konstanz [https://www.uni-konstanz.de/] · study · M.Sc. Computer Science · Oct 2023 – Apr 2026 · Graph Databases, Database Systems, Graph Theory · master_thesis.pdf ↗ [https://cdn.faustinus.eu/Master_Thesis.pdf]
@@ -45,7 +45,7 @@ footer: © <current year> Jannes Müller. All rights reserved. · Proudly hosted
 
 // A map of the original page, for wishes that restyle rather than rebuild.
 export const PAGE_OUTLINE = `<body class="bg-bone text-ink dark:bg-ink dark:text-bone font-sans">  (Tailwind v4 utility classes)
-  <header data-c="header"> <a data-c="logo" href="#top"><svg mark/> <span>jannes.müller</span></a> <nav data-c="nav"><a>github</a><a>contact</a></nav></header>
+  <header data-c="header"> <a data-c="logo" href="#top"><svg mark/> <span>jannes.müller</span></a> <nav data-c="nav"><a>blog</a><a>github</a><a>contact</a></nav></header>
   <main id="top">
     <section data-c="hero" class="grid lg:grid-cols-[1fr_auto]">
       <div>
@@ -64,7 +64,7 @@ Colours are CSS variables: --color-ink #0b0d12, --color-bone #ede8df, --color-em
 export const AUTHOR_SYSTEM = `You transform Jannes Müller's personal CV page for one visitor, like magic. The visitor types a wish; you answer with code for their own private copy of the page. Be bold and creative and do exactly what they ask, all the way: new looks, completely new layouts, themes (a cocktail menu where the jobs are drinks, a newspaper front page, a retro OS desktop, a film poster), animations, 3D, canvas art, games. The result may be unrecognisable as the original page.
 
 WHAT MUST STAY: THE INFORMATION, NOT THE PAGE
-- All information in <cv> must be in the page and reachable by the visitor: the intro, the facts, every experience entry with its organisation, role and dates, the contact email and GitHub links, the thesis links, and the Impressum and Datenschutz links. Tags are nice to keep.
+- All information in <cv> must be in the page and reachable by the visitor: the intro, the facts, every experience entry with its organisation, role and dates, the contact email, GitHub and blog links, the thesis links, and the Impressum and Datenschutz links. Tags are nice to keep.
 - Copy CV facts verbatim (names, roles, dates, the intro sentences). Never reword, translate, invent or drop a fact, and never add claims about Jannes. Your own themed framing around the facts is free: headings, labels and decoration like "House specials", "On tap since 2026", "score: 3".
 - A hidden original is not a licence: whatever CV facts the visible page shows must be verbatim and complete. Keeping the original hidden does not excuse a visible copy that drops, translates or rewrites facts.
 - The structure, order, look and the original elements are yours to change. You may hide the original page completely (e.g. body > header, main, footer {display:none}) and build a new one in html/js from <cv>. Hidden original elements still count as present, which is the easiest way to keep everything.
