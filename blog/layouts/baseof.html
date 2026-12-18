@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="{{ site.Language.Locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Params.author }}{{ end }}</title>
+  {{- $desc := cond .IsPage (.Summary | plainify | strings.TrimSpace | truncate 160) site.Params.description }}
+  <meta name="description" content="{{ $desc }}">
+  <meta name="author" content="{{ site.Params.author }}">
+  <meta name="theme-color" content="#0B0D12">
+  <meta property="og:type" content="{{ cond .IsPage "article" "website" }}">
+  <meta property="og:title" content="{{ .Title }}">
+  <meta property="og:description" content="{{ $desc }}">
+  <meta property="og:url" content="{{ .Permalink }}">
+  <meta property="og:site_name" content="{{ site.Title }}">
+  <link rel="canonical" href="{{ .Permalink }}">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  {{- with site.Home.OutputFormats.Get "rss" }}
+  <link rel="alternate" type="application/rss+xml" href="{{ .RelPermalink }}" title="{{ site.Title }}">
+  {{- end }}
+  {{- $css := resources.Get "css/blog.css" | minify | fingerprint }}
+  <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
+  {{- /* KaTeX styles only where a page has math (set by render-passthrough.html, so render content first) */}}
+  {{- $_ := .Content }}
+  {{- if .Store.Get "hasMath" }}
+  <link rel="stylesheet" href="/katex/katex.min.css">
+  {{- end }}
+</head>
+<body>
+  <svg hidden xmlns="http://www.w3.org/2000/svg">
+    <symbol id="mark" viewBox="130 92 252 328">
+      <rect x="150" y="112" width="212" height="64" rx="20" fill="currentColor"/>
+      <rect x="150" y="200" width="156" height="64" rx="20" fill="currentColor"/>
+      <rect x="150" y="288" width="64" height="112" rx="20" fill="currentColor"/>
+      <circle cx="330" cy="368" r="32" fill="#FF5A1F"/>
+    </symbol>
+  </svg>
+  <header class="site">
+    <a class="brand" href="/" aria-label="{{ site.Title }}, all entries">
+      <svg class="mark" viewBox="0 0 252 328" aria-hidden="true"><use href="#mark"/></svg>
+      <span>jannes.müller<span class="sub">/blog</span></span>
+    </a>
+    <nav>
+      <a class="pill" href="{{ site.Params.mainSite }}">about</a>
+      <a class="pill" href="https://github.com/Hypercookie">github</a>
+      {{- with site.Home.OutputFormats.Get "rss" }}
+      <a class="pill" href="{{ .RelPermalink }}">rss</a>
+      {{- end }}
+    </nav>
+  </header>
+  <main id="main">
+    {{ block "main" . }}{{ end }}
+  </main>
+  <footer class="site">
+    <p>© {{ now.Year }} {{ site.Params.author }}.</p>
+    <p class="links">
+      <a href="{{ site.Params.mainSite }}impressum.html">Impressum</a>
+      <a href="{{ site.Params.mainSite }}datenschutz.html">Datenschutz</a>
+    </p>
+  </footer>
+</body>
+</html>

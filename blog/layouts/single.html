@@ -1,0 +1,24 @@
+{{ define "main" }}
+<article>
+  <header class="post">
+    <p class="back"><a href="/">← all entries</a></p>
+    <h1>{{ .Title }}</h1>
+    {{ partial "meta.html" . }}
+  </header>
+  {{- if and (.Params.toc) (strings.Contains .TableOfContents "<li") }}
+  <details class="toc" open>
+    <summary>Contents</summary>
+    {{ .TableOfContents }}
+  </details>
+  {{- end }}
+  <div class="prose">
+    {{ .Content }}
+  </div>
+  {{- if or .PrevInSection .NextInSection }}
+  <nav class="neighbours" aria-label="Other entries">
+    {{- with .NextInSection }}<a href="{{ .RelPermalink }}"><span>newer</span>{{ .Title }}</a>{{ end }}
+    {{- with .PrevInSection }}<a class="older" href="{{ .RelPermalink }}"><span>older</span>{{ .Title }}</a>{{ end }}
+  </nav>
+  {{- end }}
+</article>
+{{ end }}

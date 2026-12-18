@@ -2,3 +2,8 @@ node_modules/
 /.idea/
 /mini/
 dist
+
+# blog (Hugo)
+/blog/public/
+/blog/resources/_gen/
+.hugo_build.lock

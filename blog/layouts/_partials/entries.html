@@ -1,0 +1,13 @@
+<ol class="entries">
+  {{- range . }}
+  <li>
+    <a class="entry" href="{{ .RelPermalink }}">
+      <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+      <span class="title">{{ .Title }}</span>
+      {{- with .Summary }}<span class="summary">{{ . | plainify | strings.TrimSpace | truncate 200 }}</span>{{ end }}
+    </a>
+  </li>
+  {{- else }}
+  <li class="empty">Nothing here yet.</li>
+  {{- end }}
+</ol>
