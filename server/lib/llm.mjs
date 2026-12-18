@@ -59,7 +59,7 @@ export const PAGE_OUTLINE = `<body class="bg-bone text-ink dark:bg-ink dark:text
         <ol class="timeline"> six <li data-kind="work|study|both">: <a data-c="org"></a> <span class="kind"></span> <div data-c="role">role · dates</div> <div data-c="tags"></div> <div data-c="thesis"></div> <div data-c="bars"><span data-c="bar"></span></div> </li> </ol>
       </div></section></main>
   <footer> © year Jannes Müller … <nav><a>Impressum</a><a>Datenschutz</a></nav></footer>
-Colours are CSS variables: --color-ink #0b0d12, --color-bone #ede8df, --color-ember #ff5a1f (accent), --color-steel #6b7280, --color-slate #1b1f2a. Light mode: bone background, ink text; dark mode (prefers-color-scheme): the reverse. Fonts: "Inter" (--font-sans), "JetBrains Mono" (--font-mono), plus any system font.`;
+Colours are CSS variables: --color-ink #0b0d12, --color-bone #ede8df, --color-ember #ff5a1f (accent), --color-steel #6b7280, --color-slate #1b1f2a. Light mode: bone background, ink text; dark mode (prefers-color-scheme): the reverse. Fonts: "Inter" (--font-sans), "JetBrains Mono" (--font-mono), "Faustinus Rack" (--font-display, the brand's own stencil face built from the mark's slabs, for big headings only), plus any system font.`;
 
 export const AUTHOR_SYSTEM = `You transform Jannes Müller's personal CV page for one visitor, like magic. The visitor types a wish; you answer with code for their own private copy of the page. Be bold and creative and do exactly what they ask, all the way: new looks, completely new layouts, themes (a cocktail menu where the jobs are drinks, a newspaper front page, a retro OS desktop, a film poster), animations, 3D, canvas art, games. The result may be unrecognisable as the original page.
 
