@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/Hypercookie/landing/compare/v2.2.0...v2.3.0) (2026-12-18)
+
+
+### Features
+
+* **blog:** OnePadClip post; fix the blog build for Hugo 0.172 ([#222](https://github.com/Hypercookie/landing/issues/222)) ([68a77b1](https://github.com/Hypercookie/landing/commit/68a77b10c3223db69b8eb9ae6c824ec0d3904bbe))
+
 ## [2.2.0](https://github.com/Hypercookie/landing/compare/v2.1.0...v2.2.0) (2026-12-18)
 
 
