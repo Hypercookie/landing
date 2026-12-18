@@ -1,4 +1,5 @@
 [![.github/workflows/docker-publish.yml](https://github.com/Hypercookie/landing/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Hypercookie/landing/actions/workflows/docker-publish.yml)
+[![Quillx: 3/5 · Adapted](https://raw.githubusercontent.com/qainsights/quillx/main/badges/quillx-3.svg)](https://github.com/qainsights/quillx)
 
 # mlrjs.de, plus "Make a wish"
 
