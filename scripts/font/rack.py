@@ -153,27 +153,25 @@ def sq(x, y, s=S):
 
 
 def arch(x0, x1, y_top, y_bot=0, rb=None, s=S, joined=False):
-    """n-arch: top arm from x0 to the right leg at x1 (outer edge), leg down to y_bot, both
-    terminals rounded. Outer corner top right rounded like a bowl."""
+    """n-arch: top arm from x0 to the right leg at x1 (outer edge), leg down to y_bot. The leg's
+    foot is rounded; the arm's start too, unless it is joined to a stem (then it is square and
+    reaches into the stem's corner). Every clip is exact on its terminal side, open elsewhere."""
     w = x1 - x0
     h = y_top - y_bot
     rb = bowl_r(w, h) * 1.15 if rb is None else rb
-    shape = ring(x0 - 400, y_bot - BIG, w + 400, h + BIG, rb, s) if joined else ring(x0, y_bot - BIG, w, h + BIG, rb, s)
-    # keep the top arm (clip slab rounded at its left end) and the right leg (rounded at its foot)
+    shape = ring(x0 - 400 if joined else x0, y_bot - BIG, w + (400 if joined else 0), h + BIG, rb, s)
     end = rect if joined else rrect
-    return part(shape, end(x0, y_top - s, w + 10, s + 10), rect(x0 + s + 1, y_bot + R, w, h),
-                rrect(x1 - s, y_bot, s + 10, h))
+    return part(shape, end(x0, y_top - s, BIG, s), rrect(x1 - s, y_bot, s, BIG))
 
 
 def cup(x0, x1, y_bot, y_top, rb=None, s=S, joined=False):
-    """u-cup: left leg from y_top down, bottom arm to x1 (outer edge), terminals rounded."""
+    """u-cup: left leg from y_top down, bottom arm to x1 (outer edge)."""
     w = x1 - x0
     h = y_top - y_bot
     rb = bowl_r(w, h) * 1.15 if rb is None else rb
-    shape = ring(x0, y_bot, w + 400, h + BIG, rb, s) if joined else ring(x0, y_bot, w, h + BIG, rb, s)
+    shape = ring(x0, y_bot, w + (400 if joined else 0), h + BIG, rb, s)
     end = rect if joined else rrect
-    return part(shape, end(x0 - 10, y_bot - 10, w + 10, s + 10), rect(x0 - 10, y_bot + s, s + 10, h - s - R),
-                rrect(x0 - 10, y_bot, s + 10, h), rrect(x0 - 10, y_bot - 10, w - s + 10, s + 10))
+    return part(shape, rrect(x0, y_top - BIG, s, BIG), end(x1 - BIG, y_bot, BIG, s))
 
 
 def dbowl(x0, x1, y0, y1, rb=None, s=S, sy=None, joined=False):
@@ -184,8 +182,7 @@ def dbowl(x0, x1, y0, y1, rb=None, s=S, sy=None, joined=False):
     rb = bowl_r(w + 200, h) if rb is None else rb
     shape = ring(x0 - 400, y0, w + 400, h, rb, s, sy)
     end = rect if joined else rrect
-    return part(shape, end(x0, y1 - sy, w + 10, sy + 10), end(x0, y0 - 10, w + 10, sy + 10),
-                rect(x0 + 200, y0 + sy, w, h - 2 * sy))
+    return part(shape, end(x0, y1 - sy, BIG, sy), end(x0, y0, BIG, sy), rect(x1 - s, y0, BIG, h))
 
 
 def cbowl(x0, x1, y0, y1, rb=None, s=S, sy=None, joined=False):
@@ -196,8 +193,7 @@ def cbowl(x0, x1, y0, y1, rb=None, s=S, sy=None, joined=False):
     rb = bowl_r(w + 200, h) if rb is None else rb
     shape = ring(x0, y0, w + 400, h, rb, s, sy)
     end = rect if joined else rrect
-    return part(shape, end(x0 - 10, y1 - sy, w + 10, sy + 10), end(x0 - 10, y0 - 10, w + 10, sy + 10),
-                rect(x0 - 10, y0 + sy, w - 200, h - 2 * sy))
+    return part(shape, end(x1 - BIG, y1 - sy, BIG, sy), end(x1 - BIG, y0, BIG, sy), rect(x0 - BIG, y0, BIG + s, h))
 
 
 # ---------------------------------------------------------------- glyphs
@@ -213,19 +209,33 @@ def glyph(ch, lsb=SB, rsb=SB):
     return deco
 
 
+def chevron(w, h, mid, top):
+    """K and k: the stem, then a "<" a gap away from it, its point cut flat along the stem."""
+    sw = S * 1.25
+    x0 = S + G
+    up = vdiag(x0 - 40, w - sw, mid - S * 0.55, h, sw)
+    lo = vdiag(w - sw, x0 - 40, 0, mid + S * 0.55, sw)
+    arms = I(U(up, lo), U(rect(x0, R, BIG, h - 2 * R), rrect(x0, 0, BIG, h)))
+    return U(stem(0, 0, top), arms)
+
+
 # ---- capitals ------------------------------------------------------------------------------
 
 @glyph("A", 20, 20)
 def _A():
     w = 600
+    sw = S * 1.2
     xt = (w - S * 1.35) / 2
-    left = vdiag(0, xt, 0, CAP, S * 1.2)
-    right = vdiag(w - S * 1.2, xt + S * 0.15, 0, CAP, S * 1.2)
-    top = rrect(xt - 6, CAP - S, S * 1.35 + 12, S, R)
-    body = U(hcut(left, 0, CAP - S + 1), hcut(right, 0, CAP - S + 1), top)
-    body = I(body, U(rect(-50, R, w + 100, CAP), rrect(-50, 0, w + 100, CAP)))
-    cross = rect(-50, 190, w + 100, S)
-    return U(D(body, rect(-50, 190 - G, w + 100, S + 2 * G)), I(body, cross)), w
+    legs = U(vdiag(0, xt, 0, CAP, sw), vdiag(w - sw, xt + S * 0.15, 0, CAP, sw))
+    legs = I(legs, U(rect(-50, R, w + 100, CAP), rrect(-50, 0, w + 100, CAP)))
+    # the crossbar runs into both legs, cut to the A's outline
+    hull = pathops.Path()
+    hull.moveTo(0, 0)
+    hull.lineTo(w, 0)
+    hull.lineTo(xt + S * 1.35, CAP)
+    hull.lineTo(xt, CAP)
+    hull.close()
+    return U(legs, I(rect(0, 160, w, S), hull)), w
 
 
 @glyph("B")
@@ -270,8 +280,9 @@ def _G():
     w = 590
     rb = bowl_r(w, CAP)
     rs = CAP / 2 - 10  # top of the right side
-    c = part(ring(0, 0, w, CAP, rb), rrect(0, CAP - S, w, S), rect(-10, S, w / 2, CAP - 2 * S),
-             rect(-10, -10, w - S + 10, S + 10), rrect(w - S, -10, S + 10, rs + 10))
+    c = part(ring(0, 0, w, CAP, rb), rrect(w - BIG, CAP - S, BIG, S), rect(-BIG, 0, BIG + S, CAP),
+             rect(-BIG, 0, BIG + w - S, S), rect(w - S, -BIG, S, BIG + rs))
+    # the bar's rounded corner is the top of the right side
     return U(c, rrect(w * 0.42, rs - S, w * 0.58, S)), w
 
 
@@ -289,19 +300,12 @@ def _I():
 @glyph("J", 30)
 def _J():
     w = 440
-    return part(ring(-400, 0, w + 400, CAP + BIG, bowl_r(w, CAP)), rrect(w - S, 0, S + 10, CAP), rrect(0, 0, w, S)), w
+    return part(ring(-400, 0, w + 400, CAP + BIG, bowl_r(w, CAP)), rrect(w - S, 0, S, CAP), rrect(0, 0, w, S)), w
 
 
 @glyph("K")
 def _K():
-    w = 540
-    mid = CAP / 2
-    upper = vdiag(S + G, w - S * 1.25, mid - S / 2, CAP, S * 1.25)
-    lower = vdiag(w - S * 1.25, S + G + 60, 0, mid - S / 2 - 30, S * 1.25)
-    up = I(upper, U(rect(0, mid - S / 2, BIG, CAP - mid + S / 2 - R), rrect(0, 0, BIG, CAP)))
-    lo = I(lower, U(rect(0, R, BIG, CAP), rrect(0, 0, BIG, CAP)))
-    lo = D(lo, U(up, rect(0, mid - S / 2 - G, BIG, BIG)))
-    return U(stem(0, 0, CAP), up, rrect(S + G, mid - S / 2, S * 1.6, S), lo), w
+    return chevron(540, CAP, CAP / 2, CAP), 540
 
 
 @glyph("L")
@@ -346,10 +350,7 @@ def _P():
 @glyph("Q", 40, 40)
 def _Q():
     w = 620
-    o = ring(0, 0, w, CAP)
-    tail = rrect(w - S - 90, -70, S + 90, S + 30, R)
-    o = D(o, rect(w - S - 90 - G, -100, S + 200, S + 30 + 70 + G))
-    return U(o, tail), w
+    return U(ring(0, 0, w, CAP), diag(w * 0.6, 120, w + 30, -80, S, R)), w
 
 
 @glyph("R")
@@ -479,8 +480,8 @@ def _e():
     w = 490
     rb = bowl_r(w, XH) * 1.1
     mid = XH / 2 - S / 2 + 10
-    body = part(ring(0, 0, w, XH, rb), rect(-10, mid + S, w + 20, XH), rrect(w - S, mid, S + 10, XH),
-                rect(-10, -10, S + 10, XH), rrect(0, -10, w - 30, S + 10))
+    body = part(ring(0, 0, w, XH, rb), rect(-10, mid + S, w + 20, XH), rrect(w - S, mid, S, BIG),
+                rect(-BIG, 0, BIG + S, XH), rrect(-BIG, 0, BIG + w - 30, S))
     return U(body, rrect(S + G, mid, w - S - G, S)), w
 
 
@@ -488,7 +489,7 @@ def _e():
 def _f():
     w = 360
     x = 70
-    hook = part(ring(x, -BIG, w - x, ASC + BIG, 150), rrect(x, 0, S + 10, ASC), rrect(x, ASC - S, w - x, S))
+    hook = part(ring(x, -BIG, w - x, ASC + BIG, 150), rrect(x, 0, S, ASC), rrect(x, ASC - S, w - x, S))
     return U(hook, rrect(0, XH - S, w - 60, S)), w
 
 
@@ -523,15 +524,7 @@ def _j():
 
 @glyph("k")
 def _k():
-    w = 470
-    mid = XH * 0.46
-    sw = S * 1.2
-    up = vdiag(S + G, w - sw, mid - S / 2, XH, sw)
-    lo = vdiag(w - sw, S + G + 50, 0, mid - S / 2 - 30, sw)
-    up = I(up, U(rect(0, mid - S / 2, BIG, XH - mid + S / 2 - R), rrect(0, 0, BIG, XH)))
-    lo = I(lo, U(rect(0, R, BIG, XH), rrect(0, 0, BIG, XH)))
-    lo = D(lo, U(up, rect(0, mid - S / 2 - G, BIG, BIG)))
-    return U(stem(0, 0, ASC), up, rrect(S + G, mid - S / 2, sw * 1.3, S), lo), w
+    return chevron(470, XH, XH * 0.45, ASC), 470
 
 
 @glyph("l")
@@ -545,7 +538,8 @@ def _m():
     xm = (w - S) / 2
     a = arch(S - R, xm + S, XH, 0, bowl_r(xm, XH) * 1.1, joined=True)
     b = arch(xm + S - R, w, XH, 0, bowl_r(xm, XH) * 1.1, joined=True)
-    return U(stem(0, 0, XH), a, b), w
+    # the middle leg is square on top, so the two arches read as one line
+    return U(stem(0, 0, XH), a, b, rect(xm, XH - S, S, S)), w
 
 
 @glyph("n")
@@ -575,7 +569,7 @@ def _q():
 def _r():
     w = 370
     return U(stem(0, 0, XH), part(ring(S - R, -BIG, w - S + R, XH + BIG, 120), rect(S - R, XH - S, w, S),
-                                  rrect(w - S, XH - 230, S + 10, 230))), w
+                                  rrect(w - S, XH - 230, S, 230))), w
 
 
 @glyph("s", 40, 40)
@@ -640,7 +634,8 @@ def _y():
     w = 500
     sw = S * 1.18
     xb = (w - sw * 1.15) / 2
-    v = U(vdiag(xb, 0, 0, XH, sw), vdiag(xb + sw * 0.15, w - sw, 0, XH, sw))
+    xr = xb + sw * 0.15  # left edge of the right stroke at the baseline
+    v = U(vdiag(xr, 0, 0, XH, sw), vdiag(xr, w - sw, 0, XH, sw))
     v = I(v, U(rect(-50, 0, w + 100, XH - R), rrect(-50, -BIG, w + 100, XH + BIG)))
     # the tail continues the right stroke below the baseline
     slope = (w - sw - xb - sw * 0.15) / XH
@@ -715,7 +710,7 @@ def _5():
 def _6():
     mid = CAP / 2 + 20
     return U(ring(0, 0, FW, mid + S / 2), part(ring(0, 0, FW, CAP, bowl_r(FW, CAP)),
-                                                 rect(-10, mid, FW / 2 + 10, CAP), rrect(0, CAP - S, FW - 30, S)))
+                                                 rect(-BIG, mid + S / 2 - 170, BIG + S, CAP), rrect(0, CAP - S, FW - 30, S)))
 
 
 @fig
@@ -734,7 +729,7 @@ def _8():
 def _9():
     mid = CAP / 2 - 20
     return U(ring(0, mid - S / 2, FW, CAP - mid + S / 2), part(ring(0, 0, FW, CAP, bowl_r(FW, CAP)),
-                                                               rect(FW / 2, 0, FW, mid), rrect(30, 0, FW - 30, S)))
+                                                               rect(FW - S, 0, BIG, mid - S / 2 + 170), rrect(30, 0, FW - 30, S)))
 
 
 # ---- punctuation ---------------------------------------------------------------------------
@@ -999,11 +994,8 @@ GLYPHS["\u00e9"] = accented("e", lambda w: diag(w / 2 - 40, XH + G + 30, w / 2 +
 @glyph("\u00df")  # ß
 def _germandbls():
     w = 520
-    mid = 390
-    return U(stem(0, 0, ASC - 140),
-             part(ring(0, mid - S / 2, w - 20, ASC - mid + S / 2, 150), rect(-10, ASC - 200, 200, 200), rect(S + G, ASC - S, w, S + 10),
-                  rect(w / 2, mid, w, ASC - mid - S - R)),
-             dbowl(S + G, w, 0, mid + S / 2 + 4)), w
+    mid = 400
+    return U(stem(0, 0, ASC), dbowl(S + G, w - 40, mid, ASC), dbowl(S + G, w, 0, mid + S)), w
 
 
 # ---------------------------------------------------------------- build
