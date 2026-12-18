@@ -9,7 +9,7 @@ COPY --chown=hugo:hugo src/favicon.ico src/favicon.svg src/apple-touch-icon.png 
 COPY --chown=hugo:hugo blog/ ./blog/
 WORKDIR /project/blog
 RUN hugo build --minify --panicOnWarning --cleanDestinationDir --destination /project/public \
- && sh scripts/check.sh /project/public /project/src/fonts
+ && sh scripts/check.sh /project/public
 
 FROM lipanski/docker-static-website:2.6.0
 COPY --from=build /project/public/ ./

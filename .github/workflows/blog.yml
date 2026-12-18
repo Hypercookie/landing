@@ -1,10 +1,13 @@
 name: Blog (blog.faustinus.eu)
 
 # Builds blog/ with Hugo into a static image, checks it (no third-party requests, no JavaScript,
-# KaTeX styles match) and on master publishes ghcr.io/<owner>/landing-blog, signed with cosign.
+# KaTeX styles match) and publishes ghcr.io/<owner>/landing-blog, signed with cosign: :latest on master,
+# and on every release tag (release-please) the same version as the landing image, so both are
+# released together (path filters don't apply to tag pushes).
 on:
   push:
     branches: ["master"]
+    tags: ["v*.*.*"]
     paths:
       - "blog/**"
       - "src/fonts/**"
@@ -93,7 +96,11 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # Same tags as the landing image (docker-publish.yml): vX.Y.Z on releases, plus master/latest
           tags: |
+            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=ref,event=branch
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha
 

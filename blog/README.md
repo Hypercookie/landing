@@ -8,9 +8,7 @@ site from the landing page, so it doesn't count toward the landing page's 512KB 
   KaTeX's stylesheet and fonts are in `static/katex/`. `scripts/check.sh` fails the build if a page would load
   anything from another host or ship a script.
 - **Faustinus brand**: `assets/css/blog.css` (same tokens as `../src/styles.css`, light and dark).
-  Big headings use the brand's display face Faustinus Rack. Until the landing page ships it in
-  `src/fonts/`, a copy lives in `static/rack/`; from then on `check.sh` fails when the two differ
-  (copy the new one over, or drop the copy and point `blog.css` at `/fonts/`).
+  Big headings use the brand's display face Faustinus Rack, from `src/fonts/` like the other fonts.
 
 ## Add an entry
 

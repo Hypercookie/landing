@@ -1,8 +1,7 @@
 #!/bin/sh
 # Checks on the built blog (run by the Dockerfile and CI): $1 is the output folder.
 set -eu
-out="${1:?usage: check.sh <public dir> [landing src/fonts dir]}"
-srcfonts="${2:-}"
+out="${1:?usage: check.sh <public dir>}"
 fail=0
 
 # 1. Nothing is loaded from another host (the Datenschutzerklärung promises it). Links (<a href>) may
@@ -30,10 +29,10 @@ if grep -rq 'class="katex' "$out" --include='*.html' && ! grep -rqE 'class="base
   echo "Math was rendered without the KaTeX 0.16 classes static/katex expects."; fail=1
 fi
 
-# 4. The copy of Faustinus Rack in static/rack must be the landing page's current one, once it has it.
-if [ -n "$srcfonts" ] && [ -f "$srcfonts/faustinus-rack.woff2" ] && ! cmp -s "$srcfonts/faustinus-rack.woff2" "$out/rack/faustinus-rack.woff2"; then
-  echo "blog/static/rack/faustinus-rack.woff2 differs from src/fonts: copy the current font over."; fail=1
-fi
+# 4. Every local file the CSS points at exists (fonts are mounted from ../src/fonts).
+for u in $(grep -rhoE 'url\("?/[^")]+' "$out" --include='*.css' | sed -E 's/^url\("?//' | sort -u); do
+  [ -f "$out$u" ] || { echo "Missing file referenced by CSS: $u"; fail=1; }
+done
 
 [ "$fail" -eq 0 ] && echo "blog checks passed: $(find "$out" -name '*.html' | wc -l) pages, no third-party requests, no JavaScript"
 exit "$fail"
