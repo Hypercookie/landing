@@ -1,0 +1,124 @@
+name: Blog (blog.faustinus.eu)
+
+# Builds blog/ with Hugo into a static image, checks it (no third-party requests, no JavaScript,
+# KaTeX styles match) and publishes ghcr.io/<owner>/landing-blog, signed with cosign: :latest on master,
+# and on every release tag (release-please) the same version as the landing image, so both are
+# released together (path filters don't apply to tag pushes).
+on:
+  push:
+    branches: ["master"]
+    tags: ["v*.*.*"]
+    paths:
+      - "blog/**"
+      - "src/fonts/**"
+      - "src/favicon.*"
+      - "src/apple-touch-icon.png"
+      - ".github/workflows/blog.yml"
+  pull_request:
+    branches: ["master"]
+    paths:
+      - "blog/**"
+      - "src/fonts/**"
+      - "src/favicon.*"
+      - "src/apple-touch-icon.png"
+      - ".github/workflows/blog.yml"
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}-blog
+
+jobs:
+  build_and_test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The Dockerfile runs hugo and blog/scripts/check.sh; a failed check fails the build.
+      - name: Build blog image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          context: .
+          file: blog/Dockerfile
+          push: false
+          tags: "landing-blog:test"
+          cache-from: type=gha,scope=blog
+          cache-to: type=gha,mode=max,scope=blog
+
+      - name: Image serves the blog
+        run: |
+          docker run -d -p 3000:3000 --name blog landing-blog:test
+          for i in $(seq 1 10); do curl -sf http://localhost:3000/ >/dev/null && break; sleep 1; done
+          curl -sf http://localhost:3000/ | grep -q '<h1>Write-ups</h1>'
+          curl -sf http://localhost:3000/index.xml | grep -q '<rss'
+          curl -sfI http://localhost:3000/katex/katex.min.css | grep -qi 'content-type: text/css'
+          curl -sfI http://localhost:3000/fonts/inter-latin-wght-normal.woff2 | grep -qi 'content-type: font/woff2'
+          docker rm -f blog
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: build_and_test
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v2.2.4'
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log into registry ${{ env.REGISTRY }}
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # Same tags as the landing image (docker-publish.yml): vX.Y.Z on releases, plus master/latest
+          tags: |
+            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=ref,event=branch
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+
+      - name: Build and push blog image
+        id: build-and-push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: blog/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=blog
+          cache-to: type=gha,mode=max,scope=blog
+
+      - name: Sign the published image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
+        run: echo "${TAGS}" | xargs -I {} cosign sign --yes {}@${DIGEST}

@@ -1,0 +1,7 @@
+{{ define "main" }}
+<section class="intro">
+  <p class="back"><a href="/tags/">← all tags</a></p>
+  <h1><span class="hash">#</span>{{ .Title }}</h1>
+</section>
+{{ partial "entries.html" .Pages }}
+{{ end }}

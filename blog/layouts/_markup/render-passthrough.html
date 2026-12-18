@@ -1,0 +1,11 @@
+{{- /* Math at build time with Hugo's embedded KaTeX: no JavaScript in the browser.
+       Styles: static/katex (must match Hugo's KaTeX version, see README.md). */ -}}
+{{- $opts := dict "output" "htmlAndMathml" "displayMode" (eq .Type "block") "throwOnError" true }}
+{{- with try (transform.ToMath .Inner $opts) }}
+  {{- with .Err }}
+    {{- errorf "Math in %s could not be rendered: %s (%q)" $.Page.File.Path . $.Inner }}
+  {{- else }}
+    {{- $.Page.Store.Set "hasMath" true }}
+    {{- if eq $.Type "block" }}<div class="math">{{ .Value }}</div>{{ else }}{{ .Value }}{{ end }}
+  {{- end }}
+{{- end -}}

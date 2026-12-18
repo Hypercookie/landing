@@ -1,0 +1,10 @@
+{{ define "main" }}
+<section class="intro">
+  <h1>Tags</h1>
+</section>
+<p class="tagcloud">
+  {{- range .Data.Terms.ByCount }}
+  <a class="tag" href="{{ .Page.RelPermalink }}">{{ .Page.LinkTitle }} <span>{{ .Count }}</span></a>
+  {{- end }}
+</p>
+{{ end }}

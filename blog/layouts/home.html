@@ -1,0 +1,10 @@
+{{ define "main" }}
+<section class="intro">
+  <h1>Write-ups</h1>
+  <p>{{ site.Params.description }}</p>
+</section>
+{{- $pages := where site.RegularPages "Section" "posts" }}
+{{- $pager := .Paginate $pages }}
+{{ partial "entries.html" $pager.Pages }}
+{{ partial "pager.html" $pager }}
+{{ end }}

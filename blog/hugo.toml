@@ -1,0 +1,78 @@
+# blog.faustinus.eu: Hugo, no client-side JavaScript, nothing loaded from third parties.
+# Entries live in content/posts/ (see README.md). Build: hugo --minify (or the Dockerfile).
+baseURL = "https://blog.faustinus.eu/"
+locale = "en"
+title = "Jannes Müller · Blog"
+enableRobotsTXT = true
+disableKinds = ["section"]
+timeZone = "Europe/Berlin"
+capitalizeListTitles = false
+
+[params]
+  author = "Jannes Müller"
+  description = "Projects by Jannes Müller, written up: backend, graph databases, the homelab and whatever else got built."
+  mainSite = "https://faustinus.eu/"
+
+[taxonomies]
+  tag = "tags"
+
+[outputs]
+  home = ["html", "rss"]
+
+[pagination]
+  pagerSize = 20
+
+[permalinks.page]
+  posts = "/:slug/"
+
+[markup]
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      # Raw HTML in entries is dropped; use Markdown and the shortcodes in layouts/_shortcodes.
+      unsafe = false
+    [markup.goldmark.extensions]
+      [markup.goldmark.extensions.passthrough]
+        enable = true
+        # Math is rendered at build time (layouts/_markup/render-passthrough.html): $…$, \(…\), $$…$$, \[…\]
+        [markup.goldmark.extensions.passthrough.delimiters]
+          inline = [["\\(", "\\)"], ["$", "$"]]
+          block = [["\\[", "\\]"], ["$$", "$$"]]
+    [markup.goldmark.parser.attribute]
+      block = true
+  [markup.highlight]
+    # Chroma at build time, colours in assets/css/blog.css (Faustinus palette, not a stock theme)
+    noClasses = false
+    codeFences = true
+    guessSyntax = false
+    lineNos = false
+    tabWidth = 4
+  [markup.tableOfContents]
+    startLevel = 2
+    endLevel = 3
+
+# Brand assets and fonts come straight from the landing page sources, so both sites stay in step.
+[module]
+  [[module.mounts]]
+    source = "static"
+    target = "static"
+  [[module.mounts]]
+    source = "../src/fonts"
+    target = "static/fonts"
+  [[module.mounts]]
+    source = "../src/favicon.ico"
+    target = "static/favicon.ico"
+  [[module.mounts]]
+    source = "../src/favicon.svg"
+    target = "static/favicon.svg"
+  [[module.mounts]]
+    source = "../src/apple-touch-icon.png"
+    target = "static/apple-touch-icon.png"
+
+[minify.tdewolff.html]
+  keepDocumentTags = true
+  keepEndTags = true
+  keepQuotes = true
+
+[sitemap]
+  changeFreq = ""
+  priority = -1

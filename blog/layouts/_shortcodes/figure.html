@@ -1,0 +1,7 @@
+{{- /* {{< figure src="diagram.png" alt="What it shows" caption="Optional caption" >}} */ -}}
+{{- $img := .Page.Resources.Get (.Get "src") -}}
+{{- if not $img }}{{ errorf "%s: figure %q not found next to the entry" .Page.File.Path (.Get "src") }}{{ end -}}
+<figure>
+  <img src="{{ $img.RelPermalink }}" alt="{{ .Get "alt" | default (.Get "caption") }}"{{ if ne $img.MediaType.SubType "svg" }} width="{{ $img.Width }}" height="{{ $img.Height }}"{{ end }} loading="lazy" decoding="async">
+  {{- with .Get "caption" }}<figcaption>{{ . | markdownify }}</figcaption>{{ end }}
+</figure>

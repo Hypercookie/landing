@@ -1,0 +1,15 @@
+{{- /* Images next to the entry (page bundle) get their size, so the page doesn't jump while loading. */ -}}
+{{- $u := urls.Parse .Destination -}}
+{{- if $u.IsAbs }}
+  {{- errorf "%s: images must be stored next to the entry, not loaded from %s (nothing is loaded from third parties)" .Page.File.Path .Destination }}
+{{- end }}
+{{- $img := .PageInner.Resources.Get $u.Path | default (resources.Get $u.Path) -}}
+{{- if $img }}
+  {{- $attrs := "" }}
+  {{- if in (slice "image/png" "image/jpeg" "image/gif" "image/webp") $img.MediaType.Type }}
+    {{- $attrs = printf ` width="%d" height="%d"` $img.Width $img.Height }}
+  {{- end }}
+<img src="{{ $img.RelPermalink }}" alt="{{ .PlainText }}"{{ $attrs | safeHTMLAttr }} loading="lazy" decoding="async"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- else }}
+  {{- errorf "%s: image %q not found next to the entry" .Page.File.Path .Destination }}
+{{- end -}}
