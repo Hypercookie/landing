@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.0](https://github.com/Hypercookie/landing/compare/v2.1.0...v2.2.0) (2026-12-18)
+
+
+### Features
+
+* **blog:** add blog.faustinus.eu for project write-ups ([#215](https://github.com/Hypercookie/landing/issues/215)) ([6c47693](https://github.com/Hypercookie/landing/commit/6c47693c165769ef46ef04d8410efc3a6ffb7972))
+* Faustinus Rack display font for headings ([#216](https://github.com/Hypercookie/landing/issues/216)) ([2e726db](https://github.com/Hypercookie/landing/commit/2e726dbd81cd10a8b33be61a073030ae14e05ca6))
+
 ## [2.1.0](https://github.com/Hypercookie/landing/compare/v2.0.2...v2.1.0) (2026-12-16)
 
 
