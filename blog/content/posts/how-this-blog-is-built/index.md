@@ -12,7 +12,7 @@ static HTML, a small container serves the result on the same k3s cluster as the 
 
 ## What a page costs
 
-Every page loads its HTML, one stylesheet and the two fonts the landing page uses
+Every page loads its HTML, one stylesheet and the fonts the landing page uses
 already. There is no JavaScript at all. Pages with math also load KaTeX's stylesheet and
 only the glyph fonts the formulas actually use. Nothing comes from another server.
 
@@ -21,7 +21,7 @@ only the glyph fonts the formulas actually use. Nothing comes from another serve
 | Markdown       | build                | HTML                       |
 | Code           | build (Chroma)       | HTML with token classes    |
 | Math           | build (KaTeX)        | HTML + MathML, one CSS file|
-| Fonts          | none                 | Inter, JetBrains Mono      |
+| Fonts          | none                 | Inter, JetBrains Mono, Faustinus Rack |
 
 ## Math
 
