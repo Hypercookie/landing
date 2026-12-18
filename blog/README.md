@@ -54,7 +54,7 @@ With Docker, from the repository root (no install needed):
 
 ```bash
 docker run --rm -it -p 1313:1313 --user "$(id -u):$(id -g)" -e HUGO_CACHEDIR=/tmp/hugo_cache \
-  -v "$PWD":/project -w /project/blog ghcr.io/gohugoio/hugo:v0.165.0 server --bind 0.0.0.0 --buildDrafts
+  -v "$PWD":/project -w /project/blog ghcr.io/gohugoio/hugo:v0.172.3 server --bind 0.0.0.0 --buildDrafts
 ```
 
 Then open http://localhost:1313. With Hugo installed: `cd blog && hugo server --buildDrafts`.
@@ -76,6 +76,8 @@ Dependencies: the Hugo build image and the static server image in `Dockerfile` (
 Actions in the workflow. KaTeX is not a runtime dependency: Hugo embeds it and runs it only at build time
 on our own Markdown; `static/katex/` is only its stylesheet and fonts.
 
-When Hugo updates its embedded KaTeX to 0.17 or later, the class names change and `scripts/check.sh`
-fails the build. Then replace `static/katex/` with the matching version's `katex.min.css` (woff2 sources
-only) and `fonts/*.woff2` from the `katex` npm package.
+`static/katex/` must be the KaTeX version that Hugo embeds (0.18.4 in Hugo 0.172; see `katex` in Hugo's
+`internal/warpc/js/package.json` for its tag). KaTeX renames its layout classes now and then (0.16 `.base`,
+0.18 `.katex-base`), and `scripts/check.sh` fails the build when the HTML uses one the stylesheet doesn't
+style. Then replace `static/katex/` with the matching version's `katex.min.css` (woff2 sources only),
+`fonts/*.woff2` and `LICENSE` from the `katex` npm package.
