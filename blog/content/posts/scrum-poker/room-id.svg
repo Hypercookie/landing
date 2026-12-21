@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 330" role="img" aria-label="The browser holds the room ID. The request line carries only a hash of it past the Worker and Cloudflare's logs. The room ID follows in the first WebSocket message to the Durable Object, which stores only encrypted data">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.ln{stroke:#6B7280;fill:none;stroke-width:1.5} .le{stroke:#FF5A1F;fill:none;stroke-width:2}
+.nd{fill:none;stroke:#6B7280;stroke-width:1.5}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#9CA3AF} .e{fill:#FF5A1F}}
+</style>
+<rect class="nd" x="20" y="70" width="200" height="190" rx="22"/>
+<text class="s" x="120" y="102" text-anchor="middle" font-size="17" font-weight="600">Browser</text>
+<text x="120" y="140" text-anchor="middle" font-size="15">/r#<tspan class="e">room ID</tspan></text>
+<text class="m s" x="120" y="232" text-anchor="middle" font-size="14">hashes the ID</text>
+<rect class="nd" x="360" y="70" width="180" height="90" rx="22"/>
+<text class="s" x="450" y="102" text-anchor="middle" font-size="17" font-weight="600">Worker</text>
+<text class="m s" x="450" y="132" text-anchor="middle" font-size="14">finds the object</text>
+<rect class="nd" x="680" y="70" width="200" height="190" rx="22"/>
+<text class="s" x="780" y="102" text-anchor="middle" font-size="17" font-weight="600">Durable Object</text>
+<text class="m s" x="780" y="132" text-anchor="middle" font-size="14">named after the hash</text>
+<text class="m s" x="780" y="232" text-anchor="middle" font-size="14">stores ciphertext</text>
+<path class="ln" d="M220 115H350M342 109l8 6-8 6M540 115H670M662 109l8 6-8 6"/>
+<text x="285" y="100" text-anchor="middle" font-size="14">/ws?h=hash</text>
+<text x="605" y="100" text-anchor="middle" font-size="14">hash</text>
+<path class="le" d="M220 205H670M662 199l8 6-8 6"/>
+<text class="e" x="450" y="194" text-anchor="middle" font-size="14">join message: room ID</text>
+<text class="m s" x="450" y="42" text-anchor="middle" font-size="14">request line: logged, contains only the hash</text>
+<text class="m s" x="450" y="300" text-anchor="middle" font-size="14">open WebSocket: not part of any request line</text>
+</svg>

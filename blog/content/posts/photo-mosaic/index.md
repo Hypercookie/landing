@@ -1,5 +1,5 @@
 ---
-title: "Building a photo mosaic that knows how far away you stand"
+title: "A photo mosaic that knows how far away you stand"
 slug: photo-mosaic
 date: 2026-12-21
 summary: "A tool that turns thousands of photos of one person into a portrait of them. It arranges the photos for an eye two metres away, and works out how much better any arrangement could be."
