@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.0](https://github.com/Hypercookie/landing/compare/v2.3.0...v2.4.0) (2026-12-21)
+
+
+### Features
+
+* **blog:** rewrite the OnePadClip post, remove "How this blog is built" ([#226](https://github.com/Hypercookie/landing/issues/226)) ([93dc4d8](https://github.com/Hypercookie/landing/commit/93dc4d841ca30d48733f6c074d812d6666295641))
+* link the blog from the header ([#221](https://github.com/Hypercookie/landing/issues/221)) ([f4ee356](https://github.com/Hypercookie/landing/commit/f4ee35602f691a0307da4346fa9af245bcae0a45))
+
 ## [2.3.0](https://github.com/Hypercookie/landing/compare/v2.2.0...v2.3.0) (2026-12-18)
 
 
