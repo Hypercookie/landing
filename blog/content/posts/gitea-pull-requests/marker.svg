@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" role="img" aria-label="One stored comment with a hidden marker for lines 3 to 5. The browser shows it as a plain comment on line 5, the IDE highlights lines 3 to 5.">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12;font-size:13px}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+.b{fill:none;stroke:#6B7280;stroke-opacity:.5;stroke-width:1.5} .l{fill:none;stroke:#6B7280;stroke-width:1.5}
+.h{fill:#FF5A1F;fill-opacity:.16} .g{fill:#6B7280;fill-opacity:.16}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F}}</style>
+<text x="380" y="22" text-anchor="middle" class="s m">stored in Gitea, attached to line 5</text>
+<rect x="200" y="36" width="360" height="82" rx="12" class="b"/>
+<text x="220" y="66">These three lines can be one call.</text>
+<text x="220" y="98" class="e">&lt;!--gitea-plugin:lines=3-5--&gt;</text>
+<path d="M300 118V136H180V158M174 151l6 8 6-8M460 118V136H580V158M574 151l6 8 6-8" class="l"/>
+<text x="180" y="182" text-anchor="middle" class="s">in the browser</text>
+<text x="580" y="182" text-anchor="middle" class="s">in the IDE, with the plugin</text>
+<rect x="20" y="196" width="320" height="230" rx="12" class="b"/>
+<rect x="21" y="302" width="318" height="24" class="g"/>
+<text x="36" y="223" class="m">1</text><text x="64" y="223">val users = loadUsers()</text><text x="36" y="247" class="m">2</text><text x="64" y="247" xml:space="preserve">val names = ArrayList&lt;String&gt;()</text>
+<text x="36" y="271" class="m">3</text><text x="64" y="271" xml:space="preserve">for (user in users) {</text>
+<text x="36" y="295" class="m">4</text><text x="64" y="295" xml:space="preserve">    names.add(user.name)</text>
+<text x="36" y="319" class="m">5</text><text x="64" y="319" xml:space="preserve">}</text>
+<rect x="36" y="338" width="288" height="72" rx="10" class="b"/>
+<text x="52" y="379" style="font-size:12px">These three lines can be one call.</text>
+<rect x="420" y="196" width="320" height="230" rx="12" class="b"/>
+<rect x="421" y="254" width="318" height="72" class="h"/>
+<text x="436" y="223" class="m">1</text><text x="464" y="223">val users = loadUsers()</text><text x="436" y="247" class="m">2</text><text x="464" y="247" xml:space="preserve">val names = ArrayList&lt;String&gt;()</text>
+<text x="436" y="271" class="m">3</text><text x="464" y="271" xml:space="preserve">for (user in users) {</text>
+<text x="436" y="295" class="m">4</text><text x="464" y="295" xml:space="preserve">    names.add(user.name)</text>
+<text x="436" y="319" class="m">5</text><text x="464" y="319" xml:space="preserve">}</text>
+<rect x="436" y="338" width="288" height="72" rx="10" class="b"/>
+<text x="452" y="362" class="e" style="font-size:12px">Lines 3–5</text><text x="452" y="392" style="font-size:12px">These three lines can be one call.</text>
+</svg>

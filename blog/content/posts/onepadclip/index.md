@@ -1,5 +1,5 @@
 ---
-title: "Building a one-time pad messenger for the iPhone"
+title: "A one-time pad messenger for the iPhone"
 slug: onepadclip
 date: 2026-12-18
 summary: "An iPhone messenger built on the one-time pad. The cipher was easy. The key exchange and the camera randomness took far longer to get right."
