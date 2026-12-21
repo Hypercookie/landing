@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" role="img" aria-label="Error relative to the quick search: cell by cell 102.7, quick search 100, eight annealing runs 99.0 to 99.1, and a lower bound of 80.1 that no arrangement can beat">
+<style>
+text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
+.s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{fill:#6B7280} .e{fill:#FF5A1F}
+@media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F}}</style>
+<rect x="170" y="36" width="91.8" height="176" fill="#6B7280" fill-opacity=".18"/>
+<path d="M261.8 36V212" stroke="#6B7280" stroke-width="2.5"/>
+<text x="271.8" y="200" font-size="13" class="m">80.1 lower bound</text>
+<path d="M170 36V212" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="170" y="232" text-anchor="middle" class="m" font-size="13">75</text>
+<path d="M260 36V212" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="260" y="232" text-anchor="middle" class="m" font-size="13">80</text>
+<path d="M350 36V212" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="350" y="232" text-anchor="middle" class="m" font-size="13">85</text>
+<path d="M440 36V212" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="440" y="232" text-anchor="middle" class="m" font-size="13">90</text>
+<path d="M530 36V212" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="530" y="232" text-anchor="middle" class="m" font-size="13">95</text>
+<path d="M620 36V212" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="620" y="232" text-anchor="middle" class="m" font-size="13">100</text>
+<path d="M710 36V212" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="710" y="232" text-anchor="middle" class="m" font-size="13">105</text>
+<text x="160" y="67" text-anchor="end" font-size="14" class="s">cell by cell</text>
+<circle cx="668.6" cy="62" r="6" class="m"/>
+<text x="654.6" y="67" text-anchor="end" font-size="12" class="m">102.7</text>
+<text x="160" y="113" text-anchor="end" font-size="14" class="s">quick search</text>
+<circle cx="620.0" cy="108" r="6" class="m"/>
+<text x="606.0" y="113" text-anchor="end" font-size="12" class="m">100</text>
+<text x="160" y="159" text-anchor="end" font-size="14" class="s">annealing, 8 runs</text>
+<circle cx="602.7" cy="154" r="6" class="e"/>
+<circle cx="604.5" cy="154" r="6" class="e"/>
+<text x="588.7" y="159" text-anchor="end" font-size="12" class="m">99.0–99.1</text>
+<text x="440" y="256" text-anchor="middle" class="m s" font-size="14">error seen from 2 m, quick search = 100 (axis starts at 75)</text>
+</svg>
