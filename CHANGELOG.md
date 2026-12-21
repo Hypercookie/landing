@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.5.0](https://github.com/Hypercookie/landing/compare/v2.4.0...v2.5.0) (2026-12-21)
+
+
+### Features
+
+* **blog:** add the Gitea plugin and scrum poker posts ([#230](https://github.com/Hypercookie/landing/issues/230)) ([80bbd84](https://github.com/Hypercookie/landing/commit/80bbd841eb0f2cd387ad00fb1809e3ceea59ea9b))
+* **blog:** add the photo mosaic post ([#228](https://github.com/Hypercookie/landing/issues/228)) ([95e4c36](https://github.com/Hypercookie/landing/commit/95e4c364d0dff360842e8e1a581ff9fd37e5f7d6))
+
 ## [2.4.0](https://github.com/Hypercookie/landing/compare/v2.3.0...v2.4.0) (2026-12-21)
 
 
