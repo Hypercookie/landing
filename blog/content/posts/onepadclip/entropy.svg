@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 356" role="img" aria-label="Credited entropy per raw stream against NIST's lowest estimate. Before the cap, centre red was credited 3.96 bits against an estimate of 2.95; after it, every credit is below its estimate">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 356" role="img" aria-label="Credited entropy per raw stream against NIST's lowest estimate. Before the cap, the worst red or blue stream was credited 3.96 bits against an estimate of 2.95; after it, every credit is below its estimate">
 <style>
 text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0B0D12}
 .s{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -14,7 +14,7 @@ text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fi
 <path d="M580 50V302" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="580" y="322" text-anchor="middle" class="m" font-size="13">6</text>
 <path d="M720 50V302" stroke="#6B7280" stroke-opacity=".25" stroke-width="1"/><text x="720" y="322" text-anchor="middle" class="m" font-size="13">8</text>
 <text x="440" y="344" text-anchor="middle" class="m s" font-size="14">bits of min-entropy per sample</text>
-<text x="150" y="69" text-anchor="end" font-size="14" class="s">centre red</text>
+<text x="150" y="69" text-anchor="end" font-size="14" class="s">centre red/blue A</text>
 <path d="M160.0 64H366.5" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
 <path d="M366.5 53v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
 <circle cx="437.2" cy="64" r="6" fill="none" stroke="#6B7280" stroke-width="2"/>
@@ -31,19 +31,19 @@ text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fi
 <path d="M617.8 137v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
 <circle cx="440.0" cy="148" r="6" class="e"/>
 <text x="631.8" y="153" font-size="12" class="m">6.54</text>
-<text x="150" y="195" text-anchor="end" font-size="14" class="s">centre blue</text>
+<text x="150" y="195" text-anchor="end" font-size="14" class="s">centre red/blue B</text>
 <path d="M160.0 190H393.1" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
 <path d="M393.1 179v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
 <circle cx="387.5" cy="190" r="6" fill="none" stroke="#6B7280" stroke-width="2"/>
 <circle cx="370.0" cy="190" r="6" class="e"/>
 <text x="407.1" y="195" font-size="12" class="m">3.33</text>
-<text x="150" y="237" text-anchor="end" font-size="14" class="s">corner red</text>
+<text x="150" y="237" text-anchor="end" font-size="14" class="s">corner red/blue A</text>
 <path d="M160.0 232H363.7" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
 <path d="M363.7 221v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
 <circle cx="335.0" cy="232" r="6" fill="none" stroke="#6B7280" stroke-width="2"/>
 <circle cx="332.2" cy="232" r="6" class="e"/>
 <text x="377.7" y="237" font-size="12" class="m">2.91</text>
-<text x="150" y="279" text-anchor="end" font-size="14" class="s">corner blue</text>
+<text x="150" y="279" text-anchor="end" font-size="14" class="s">corner red/blue B</text>
 <path d="M160.0 274H358.1" stroke="#6B7280" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>
 <path d="M358.1 263v22" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round"/>
 <circle cx="335.0" cy="274" r="6" class="e"/>

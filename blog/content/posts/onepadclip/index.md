@@ -1,376 +1,196 @@
 ---
-title: "OnePadClip: a one-time pad messenger for the iPhone"
+title: "Building a one-time pad messenger for the iPhone"
 slug: onepadclip
 date: 2026-12-18
-summary: "Meet once, build a shared random pad of up to 1 GB, then write until it is used up. The maths of the one cipher that cannot be broken, and everything it takes to use it safely on a phone: one-time MACs, Lean 4 proofs and pads made from photon noise."
+summary: "An iPhone messenger built on the one-time pad. The cipher was easy. The key exchange and the camera randomness took far longer to get right."
 tags: [security, cryptography, ios, lean]
 toc: true
 ---
 
-Almost every messenger rests on a bet: that nobody can break the mathematics
-behind its encryption, not today and not in twenty years, when the recorded
-traffic may still be lying around. OnePadClip is an experiment in not taking
-that bet. It is an iPhone app built on the one-time pad, the one cipher that is
-provably unbreakable, together with everything it takes to use one safely.
+In 2022, two researchers broke SIKE, an encryption scheme that was still in the
+running to become a post-quantum standard. Their attack [took about an hour on one processor](https://www.cryptomathic.com/blog/nist-post-quantum-cryptography-standardization-sike-bites-the-dust).
+In July 2026 the signature scheme HAWK
+[was withdrawn](https://hawk-sign.info/) from NIST's separate search for new
+signature schemes after a new attack. RSA still stands, but the estimated size of the quantum
+computer that could break a 2048-bit key fell from 20 million noisy qubits in
+2019 to [less than a million](https://arxiv.org/abs/2505.15917) in 2025.
 
-The idea is simple. Two people meet in person. Their phones build a large shared
-pad of random bytes together, between 16 MB and 1 GB. From then on every
-message uses fresh bytes from that pad, and when the pad is used up they meet
-again.
+SIKE and HAWK were candidates, and the schemes that did become standards are
+holding up. Still, almost all encryption we use depends on nobody finding a
+better attack. The one-time pad
+doesn't, and I wanted to see if I could build a usable messenger around it.
+
+Two people who meet could also just swap a 256-bit key and use AES. But AES is
+secure only as long as nobody finds a way to break it. I wanted what Shannon
+called perfect secrecy, where the ciphertext gives an attacker nothing to work
+with, however much computing power they have.
+
+The result is OnePadClip, an iPhone app. Two people meet and their phones
+generate a shared pad of random bytes, between 16 MB and 1 GB. Every message
+uses up some of it. When the pad is empty, they meet again.
 
 {{< figure src="intro.png" alt="Five intro screens of the app: Messages that stay secret, Meet once in person, Every byte is used once, Send it any way you like, Know the limits" caption="The app's intro, from the iOS simulator" >}}
 
-**It is a research prototype.** Nobody has audited it, and it should not be
-trusted with anything that matters yet. This post is about why it works, in
-maths that needs nothing beyond school algebra and a little probability.
+It is a research prototype and nobody has audited it, so please don't trust it
+with anything important.
 
-## XOR, the only operation you need
+## The cipher is one line
 
-Computers store everything as bits, and the one-time pad needs a single
-operation on them: XOR, written $\oplus$. It compares two bits and gives 1 if
-they differ, 0 if they are the same.
-
-| $a$ | $b$ | $a \oplus b$ |
-| --- | --- | ------------ |
-| 0   | 0   | 0            |
-| 0   | 1   | 1            |
-| 1   | 0   | 1            |
-| 1   | 1   | 0            |
-
-XOR has two properties that make it perfect for encryption. Doing it twice with
-the same bit undoes it, $(a \oplus b) \oplus b = a$, and XOR with a random bit
-gives a random bit, whatever $a$ was. To encrypt a message $m$, XOR it bit by bit
-with pad bits $k$ of the same length. To decrypt, XOR again:
+To encrypt a message $m$, XOR it with pad bytes $k$ of the same length. To
+decrypt, do it again:
 
 $$
-c = m \oplus k, \qquad c \oplus k = m \oplus k \oplus k = m
+c = m \oplus k, \qquad c \oplus k = m
 $$
 
-{{< figure src="xor.svg" alt="The letter H as the eight bits 01001000, XORed with the eight pad bits 10110101, gives the ciphertext 11111101" caption="The letter H, encrypted bit by bit. Every bit of the result depends on one pad bit only." >}}
-
-## Why nobody can break it
-
-"Unbreakable" usually means "nobody has managed yet". For the one-time pad it
-means something much stronger, and it fits in three lines.
-
-Take any message $m$ of $n$ bits and a pad $k$ drawn uniformly at random, so
-each of the $2^n$ possible pads has probability $2^{-n}$. For a fixed message,
-the map $k \mapsto m \oplus k$ is a one-to-one pairing between pads and
-ciphertexts: each ciphertext $c$ comes from exactly one pad, namely
-$k = m \oplus c$. So
-
-$$
-\Pr[C = c \mid M = m] = \Pr[K = m \oplus c] = 2^{-n} \quad \text{for every } m \text{ and } c.
-$$
-
-The ciphertext has the same distribution whatever the message was. Bayes' rule
-then says that seeing it changes nothing about what the attacker believes:
-
-$$
-\begin{aligned}
-\Pr[M = m \mid C = c]
-&= \frac{\Pr[C = c \mid M = m]\,\Pr[M = m]}{\Pr[C = c]} \\
-&= \frac{2^{-n}\,\Pr[M = m]}{2^{-n}} = \Pr[M = m].
-\end{aligned}
-$$
-
-This is Shannon's *perfect secrecy*, from 1949. It holds against an attacker
-with unlimited computing power, a quantum computer, or a thousand years. There
-is nothing to break, because every message of the right length is equally
-consistent with the ciphertext:
-
-{{< figure src="two-keys.svg" alt="One ciphertext decrypts to ATTACK AT DAWN under one key and to RETREAT AT TEN under another" caption="The same 14 bytes are ATTACK AT DAWN under one pad and RETREAT AT TEN under another. Without the pad, both are equally likely." >}}
-
-Shannon also proved the price. Perfect secrecy needs at least as many possible
-keys as possible messages: if there were fewer, some message would not be
-reachable from a given ciphertext with any key, and the attacker would learn
-that it was not sent. So the pad has to be as long as everything it will ever
-encrypt. That price is why nobody uses one-time pads. A phone with a lot of
-storage makes it payable.
-
-## The one rule: never reuse a byte
-
-The guarantee above needs the pad to be random *and used once*. Encrypt two
-messages with the same pad bytes and XOR the two ciphertexts: the pad cancels
-out,
-
-$$
-c_1 \oplus c_2 = (m_1 \oplus k) \oplus (m_2 \oplus k) = m_1 \oplus m_2,
-$$
-
-and what is left is the two messages laid over each other, with no key at all.
-With pictures it is easy to see:
-
-{{< figure src="reuse.svg" alt="Two black-and-white pictures, HI BOB and a ring, each XORed with the same random noise, look like noise; XORing the two ciphertexts shows both pictures overlaid" caption="Both pictures encrypted with the same pad. Each ciphertext alone is pure noise. XOR the two, and both pictures appear. This is roughly how the Venona project read Soviet messages whose pads had been reused." >}}
-
-OnePadClip makes reuse structurally impossible rather than merely unlikely. The
-pad is split into two halves, and each phone writes only in its own half, from
-left to right. A phone saves its new position to disk *before* it encrypts, so a
-crash at the worst moment wastes a few bytes but never sends two messages with
-the same ones. The two phones never need to agree on anything to stay out of
-each other's way.
-
-{{< figure src="pad-layout.svg" alt="The pad as a bar: a small setup area, Alice's half and Bob's half, each consumed from left to right" caption="One writer per half. Used bytes are deleted for good." >}}
-
-Used bytes are not just marked as used. The pad is stored in encrypted chunks of
-256 KiB, and when a chunk is used up its key is destroyed, so the bytes become
-unrecoverable even from the flash memory. Someone who seizes a phone later and
-has recorded the traffic still cannot decrypt the old messages. Pad data is also
-kept out of backups and bound to the phone's Secure Enclave.
-
-## Integrity: secrecy is not enough
-
-The one-time pad hides the message, but it does not protect it. Flipping a bit
-of the ciphertext flips the same bit of the message, and the receiver cannot
-tell. If an attacker knows that a message says `PAY 100`, they can XOR in
-`PAY 100` $\oplus$ `PAY 900` and the receiver reads `PAY 900`.
-
-So every message also carries a tag, computed with Poly1305 under 32 fresh pad
-bytes. Those bytes are two numbers, $r$ and $s$. The message is cut into
-16-byte blocks $m_1, \dots, m_q$, read as numbers, and the tag is a polynomial
-in $r$, plus $s$:
-
-$$
-\begin{aligned}
-h_r(m) &= \big( m_1 r^{q} + m_2 r^{q-1} + \dots + m_q r \big) \bmod p, \qquad p = 2^{130} - 5, \\
-t &= \big( h_r(m) + s \big) \bmod 2^{128}.
-\end{aligned}
-$$
-
-Why can't an attacker who sees $(m, t)$ make a valid tag $t'$ for a different
-message $m'$? They would need $h_r(m') - h_r(m) = t' - t$. The left side is a non-zero polynomial in the unknown $r$ of
-degree at most $q$, and a polynomial of degree $q$ has at most $q$ roots. The
-secret $r$ is one of about $2^{106}$ equally likely values (some of its bits are
-fixed), and $s$ acts as a one-time pad on the polynomial's value, so the tag
-reveals nothing about $r$. A guess therefore succeeds with probability at most
-about $q / 2^{106}$. Bernstein's precise bound for a message of $L$ bytes is
-
-$$
-\Pr[\text{forgery}] \le \frac{8 \lceil L/16 \rceil}{2^{106}},
-$$
-
-about $2^{-91}$ for a 64 KiB message. Like the secrecy, this holds against
-unlimited computing power, because it is counting, not hardness. This is the
-Wegman-Carter construction, and it is why the MAC key must be fresh pad bytes
-every time: two tags under the same $r$ would give away $r$.
-
-Voice calls use the same idea with a smaller, faster polynomial over the prime
-$2^{61}-1$, one hash key per 30-second block and a fresh 8-byte mask per packet.
-
-## What a message costs
-
-Every message is padded up to a size class before encryption, so an observer
-learns only the class, not the length: 256 B, 1 KiB, 4 KiB, 16 KiB, then
-multiples of 64 KiB. A short text costs one 256-byte class plus the 32 MAC
-bytes, 288 bytes of pad in total. A 1 GiB pad holds about
-
-$$
-\frac{2^{30}}{288} \approx 3.7 \text{ million}
-$$
-
-short messages, split between the two people. Text is compressed first when that
-drops it into a smaller class. A call needs $50$ packets per second of $40 + 8$
-pad bytes each, $2\,400$ bytes per second per person, about 8.6 MB an hour.
-
-{{< figure src="lifetime.svg" alt="Bar chart on a log scale: how long one person's half of a 1 GiB pad lasts at different daily use" caption="How long one person's half of a 1 GiB pad lasts per day of use. Photos assumed at 500 KB, sent fully on the pad. Text barely uses the pad; media and calls do." >}}
-
-Text is no problem at all. Photos and calls are, which is why the app has a
-second mode for big media, labelled *Strong* instead of *Perfect*: the file is
-encrypted with AES-256 and only its key travels on the pad. That is as strong as
-AES, not unconditionally secure, and the app says so.
-
-{{< figure src="overview.png" alt="Three iPhone screens: the list of pads with how much is left, a chat, and the first page of the intro" caption="The list of pads shows how much of each is left" >}}
-
-## Making the pad together
-
-A one-time pad is only as good as its randomness. If the pad came from one
-phone, that phone's random generator would have to be trusted completely. So
-both phones contribute: Alice draws random bytes $a$, Bob draws $b$, and the pad
-is $a \oplus b$.
-
-This is uniform as soon as *one* of the two is, as long as they are independent:
-for any fixed $b$, the map $a \mapsto a \oplus b$ is again a one-to-one pairing,
-so a uniform $a$ gives a uniform $a \oplus b$. The catch is "independent". If Bob
-could see $a$ before choosing $b$, he could pick $b = a \oplus x$ and force the
-pad to be any $x$ he likes. So each phone first commits to its contribution by
-sending a hash of it, and only reveals the contribution once it has received the
-other's commitment:
-
-{{< figure src="commit-reveal.svg" alt="Sequence diagram: Alice and Bob exchange the hashes H(a) and H(b), then a and b, check the hashes, and set pad = a XOR b" caption="Commit, then reveal. Neither side can choose its bytes after seeing the other's." >}}
-
-The phones meet in person. Each shows a round pairing code, a ring of dots
-designed for the app, and scans the other's. The code holds a hash of a fresh
-post-quantum public key (X-Wing: ML-KEM-768 combined with X25519). The phones
-connect over local Wi-Fi, set up an encrypted channel bound to the codes they
-scanned, and exchange their contributions. At the end both screens show six
-words from a list of 256, a 48-bit fingerprint of the whole exchange, and the
-two people read them aloud.
-
-{{< figure src="pairing.png" alt="Three iPhone screens: a round pairing code, a progress ring while the pad is built, and six words to compare" caption="Show and scan the ring code, build the pad, compare six words" >}}
-
-This Wi-Fi link is the one place where the pad relies on computational
-cryptography. Someone who records the radio traffic of the meeting and later
-breaks X-Wing could recover the pad. "The meeting is not recorded" is therefore
-an explicit assumption, not something the app can prove.
-
-## Sending
-
-Once there is a pad, messages can travel any way at all, since the ciphertext
-reveals nothing. The first version only copied them to the clipboard as text,
-to paste into any other messenger, which is where the name comes from. Today
-the app talks directly to the other phone when both are nearby or online
-(Bonjour on the local network, WebRTC over the internet). When that is not
-possible, it falls back to a small relay on a free Cloudflare Worker. The relay only ever sees ciphertext in
-fixed size classes.
-
-Push notifications were the tricky part. If each chat registered its own push
-token, the relay would learn which mailboxes belong to the same phone, and so
-who talks to whom. Instead each phone registers once, and the relay wakes
-*every* registered phone with a silent push every 15 minutes. The phone checks
-its own mailboxes and shows the notification itself.
-
-{{< figure src="dark.png" alt="The pads list, a chat and the ring code in dark mode" caption="Dark mode" >}}
-
-## Refreshing a pad without meeting
-
-When a pad runs out, the clean answer is to meet again. The tempting shortcut
-is a mutual friend: Carol has pads with both Alice and Bob, so Alice could send a
-new key to Carol, and Carol passes it on to Bob. But then Carol knows the key.
-This is not a weakness of one protocol but a theorem: if every path from Alice
-to Bob runs through Carol, then everything Bob receives, Carol could have
-computed, so Carol can read whatever Bob can.
-
-With two friends who do not talk to each other, it works. Alice picks the new
-key $k$ and a random share $k_1$, and sets $k_2 = k \oplus k_1$. One friend
-carries $k_1$, the other $k_2$, each over their own pads. Each share on its own
-is uniformly random, by the same XOR argument as before, so each friend learns
-nothing. Bob computes $k_1 \oplus k_2 = k$.
-
-{{< figure src="relays.svg" alt="Left: A sends k through C to B, so C sees k. Right: A sends share k1 through C1 and k2 through C2; each sees only noise and B computes k = k1 XOR k2" caption="One relay always learns the key. Two relays that don't collude learn nothing." >}}
-
-A one-time MAC from a small reserve, set aside when the pad was made, catches a
-friend who changes their share. And because routing keys through contacts
-reveals who knows whom, the feature is off by default and each person has to
-opt in.
-
-## Proofs a computer checks
-
-For a security project, "I am pretty sure it is correct" is not a good
-standard. The central claims are proven in [Lean 4](https://lean-lang.org/) with
-Mathlib, so the computer checks every step:
-
-| Claim                                                                  | Status |
-| ---------------------------------------------------------------------- | ------ |
-| Perfect secrecy of the one-time pad, for any message distribution     | proven |
-| Reusing pad bytes leaks the XOR of the messages                       | proven |
-| Shannon's bound: at least as many keys as messages                    | proven |
-| Polynomial MAC: forgery probability at most $\ell / \lvert F \rvert$  | proven |
-| Call MAC over $\mathbb{Z}/(2^{61}-1)$, for seen and fresh packets     | proven |
-| A single relay can always compute a refreshed key                     | proven |
-| XOR and Shamir shares over several relays keep the key secret         | proven |
-| Group chats: removed members learn nothing, dummy slots hide who knows whom | proven |
-
-There is no `sorry`, Lean's placeholder for a missing step, anywhere in them.
-The proofs cover the mathematics, not the Swift code: Poly1305 is proven at the
-level of the polynomial over a field, not byte by byte, and the app is checked
-against published test vectors instead.
-
-## Pads from photon noise
-
-One assumption kept bothering me. Both phones' random bytes come from the
-operating system's generator, which is a deterministic algorithm seeded from
-hardware noise. It is very good, but it is only *computationally* secure,
-roughly like AES-256. Both phones run Apple's code, so a flaw in it would hit
-both contributions at once, and the commit-reveal trick would not help. A pad
-that is only as strong as AES gives up the point of the one-time pad.
-
-So the app can make pads from physics. Cover the back camera with white paper
-or a fingertip and turn on the torch, so every pixel sees the same flat light.
-Light arrives as individual photons, and the number that hits a pixel during an
-exposure follows a Poisson distribution: if a pixel catches $N$ photons on
-average, the count fluctuates by $\sigma = \sqrt{N}$ from frame to frame. This
-*shot noise* is a quantum effect. Nobody, including the attacker, can predict
-it.
-
-{{< figure src="shot-noise.svg" alt="Animated grid of evenly lit pixels flickering at random, next to the Poisson distribution of photon counts with mean 100" caption="Same light, different counts every frame. The spread is √N: the noise is a property of light itself." >}}
-
-### How much randomness is in a pixel?
-
-Not every bit of a pixel value is random: the high bits mostly say how bright
-the light is. The right measure is *min-entropy*, which looks only at the
-attacker's single best guess:
-
-$$
-H_\infty(X) = -\log_2 \max_x \Pr[X = x].
-$$
-
-A sample with $H_\infty = 4$ bits can be guessed with probability at most
-$2^{-4} = 1/16$, no matter how clever the attacker is. Ordinary (Shannon)
-entropy is an average and can be large even when one value is quite likely, so
-it is the wrong tool for security. The app estimates the noise of every tile
-and colour channel from the frames themselves, credits each sample with a
-conservative min-entropy, and runs the NIST SP 800-90B health tests on the raw
-samples.
-
-### Squeezing out the noise
-
-Raw samples with 4 bits of min-entropy in 8 bits are not uniform yet. A
-*randomness extractor* condenses them. The app multiplies the raw bits by a
-random Toeplitz matrix over $\mathrm{GF}(2)$, a matrix whose every diagonal is
-constant, so that $n + m - 1$ seed bits describe all of it. The leftover hash
-lemma says how much can be taken out: from $n$ input bits with a total
-min-entropy of $k$, the output of
-
-$$
-m = k - 2s \text{ bits is within } 2^{-s} \text{ of uniform.}
-$$
-
-The app uses $s = 65$. The seed of the matrix also comes from the camera, so the
-whole chain depends on physics and not on any algorithm being unbroken. The
-result is XORed with the operating system's generator, so it can only add
-strength, and then goes into the commit-reveal exchange as before.
-
-### What the measurements found
-
-On an iPhone 18 Pro an early self-test made 16 MB of pad in about three
-seconds; a frame now yields about 4.5 MB after all the caps. Running
-NIST's reference estimators on recorded raw samples found a real problem: the
-red and blue channels repeated neighbouring values 3 to 19 times more often
-than their histograms predicted, so the noise model credited them with more
-entropy than they had. The credit is now also capped by how predictable each
-stream actually is, in six directions and across frames.
-
-{{< figure src="entropy.svg" alt="Dot chart per raw stream: credited min-entropy before and after the cap against NIST's lowest estimate; centre red was credited 3.96 bits before against an estimate of 2.95, now 2.50" caption="Credited min-entropy against NIST's lowest estimate (iPhone 18 Pro, 24 frames). Centre red was over-credited before the cap; now every stream sits below its estimate." >}}
-
-### One theorem for the whole chain
-
-All of this is written up as a draft paper with a single end-to-end theorem,
-again checked in Lean: if each block of camera data has the credited
-min-entropy given everything the attacker knows, the seed bits are nearly
-unbiased, and the meeting is not recorded, then the attacker's entire view of a
-message is within
-
-$$
-\varepsilon \le 2^{-38} \quad \text{for a 1 GiB pad}
-$$
-
-of perfect secrecy. In words: no test the attacker can run on everything they
-see distinguishes the real system from a perfect one-time pad with probability
-better than one in 270 billion. The three conditions are physical. They are
-stated, argued and tested, not proven, and so far they are tested on one phone
-at one light level.
-
-## What is missing
-
-{{< figure src="settings.png" alt="Settings, security and privacy pages of the app" caption="The app states its own guarantees and limits in Settings" >}}
-
-- An audit by someone who did not build it.
-- Camera measurements on more phones, in more light, on recordings that were not
-  used to design the credit cap.
-- Group chats exist in the core library and its proofs, not in the app yet.
-- Swift cannot guarantee that every copy of a message in memory is wiped.
-
-The honest summary: the cryptography is the easy and provable part. The work
-is in everything around it, from crash-safe bookkeeping to push notifications
-that do not reveal who talks to whom, and in being precise about the few places
-where the guarantee still rests on an assumption.
+If the pad is random, an attacker who sees $c$ learns at most how long the
+message is. For every possible message of that length there is exactly one pad that
+would have produced $c$, and all pads are equally likely. More computing power
+doesn't help, because the ciphertext doesn't contain the answer.
+
+{{< figure src="two-keys.svg" alt="One ciphertext decrypts to ATTACK AT DAWN under one key and to RETREAT AT TEN under another" caption="The same 14 bytes are ATTACK AT DAWN under one pad and RETREAT AT TEN under another." >}}
+
+Shannon proved this in 1949, along with the price: the pad must be as long as
+everything you will ever send, and no byte may be used twice. If you do reuse
+one, XORing the two ciphertexts cancels the pad and leaves the two messages on
+top of each other.
+
+{{< figure src="reuse.svg" alt="Two black-and-white pictures, HI BOB and a ring, each XORed with the same random noise, look like noise; XORing the two ciphertexts shows both pictures overlaid" caption="Two pictures encrypted with the same pad. Each looks like noise until you XOR them." >}}
+
+So the app splits the pad in half, and each phone only writes from its own half.
+It saves its new position to disk before it encrypts. A crash can waste a few
+bytes, but the same bytes never go out twice. Used parts of the pad are deleted.
+
+The XOR doesn't stop anyone from changing a message on the way, so each one also
+carries a Poly1305 tag, a checksum that only someone with the pad can compute.
+It uses 32 fresh pad bytes. Messages are also filled up to at least 256 bytes to
+hide how long they are, so a short text costs 288 bytes of pad. 1 GB is enough
+for about 3.7 million of them, half for each person.
+
+This part was easier to implement than I had expected.
+
+## The key exchange
+
+Both phones have to end up with the same pad, and nobody else may have it. Designing
+this step and testing it took a lot of time. Every test is tedious, because it
+needs two phones that go through the whole exchange.
+
+Each phone generates its own random bytes, and the pad is the XOR of the two.
+One good random generator is then enough, as long as neither phone can choose its
+bytes after seeing the other's. That is why both first send a hash of their
+contribution, and reveal the contribution itself only after the other hash has
+arrived.
+
+{{< figure src="commit-reveal.svg" alt="Sequence diagram: Alice and Bob exchange the hashes H(a) and H(b), then a and b, check the hashes, and set pad = a XOR b" caption="Both phones commit to their bytes before either reveals them." >}}
+
+To be sure they are talking to each other, the phones scan a code from each
+other's screen. It holds a hash of a fresh public key, and the pad data then
+travels over local Wi-Fi, encrypted with that key. At the end both screens show
+six words, which the two people compare. If someone had placed themselves
+between the phones and run a separate exchange with each, the words would differ.
+
+{{< figure src="pairing.png" alt="Three iPhone screens: a round pairing code, a progress ring while the pad is built, and six words to compare" caption="Scan each other's code, build the pad, compare six words" >}}
+
+On paper that is a short protocol. In the app it broke in places the protocol
+says nothing about:
+
+- The joining phone connected as soon as it had scanned the first code and
+  jumped to the transfer screen. Its own code never appeared, so the other phone
+  had nothing to scan.
+- Taking a screenshot triggered a warning, and the warning closed the pairing
+  screen and cancelled the exchange.
+- Leaving the app for a moment locked it and threw the exchange away.
+
+The six words had a quieter problem. They were computed from the handshake and
+the finished pad. But anything on a screen that depends on the pad tells an
+onlooker something about the pad, even if it is only 48 bits. In the latest
+revision, the words depend on the handshake alone.
+
+The Wi-Fi transfer is also the weak spot of the whole design. It is protected by
+X-Wing, which combines ML-KEM with X25519, and that is exactly the kind of
+encryption I wanted to get away from. Someone who records the meeting and breaks
+X-Wing years later gets the pad. The attacker has to be within radio range on
+the day you meet, which is much harder than recording internet traffic, but the
+app can't rule it out.
+
+For the next revision I'm considering moving the pad data on a USB stick instead.
+Then there would be no radio transfer to record, and the exchange wouldn't need
+X-Wing.
+
+## Random numbers from a camera
+
+A pad is only as good as its random bytes. By default they come from iOS, whose
+generator stretches a small random seed into as much output as you ask for. I
+have no reason to think it's weak. But a gigabyte grown from a few hundred bits
+is not a true one-time pad, because its security again depends on an algorithm.
+
+Light is a better source. The number of photons that hit a pixel during an
+exposure varies at random, and quantum mechanics says nobody can predict it. If
+you put white paper over the iPhone's camera and turn on the torch, every pixel
+measures that noise.
+
+{{< figure src="shot-noise.svg" alt="Animated grid of evenly lit pixels flickering at random, next to the Poisson distribution of photon counts with mean 100" caption="The light stays the same, but the photon count changes with every frame." >}}
+
+I didn't invent this. A group in Geneva
+[got quantum random numbers out of a phone camera](https://arxiv.org/abs/1405.0435)
+in 2014, and in 2015 an app called Zendo
+[exchanged one-time pads in person](https://techcrunch.com/2015/03/24/one-time-pads-ride-again/).
+Given how old both ideas are, I was surprised by how little testing I could
+find, especially on current phones.
+
+### The camera didn't behave
+
+This was just as tedious to test as the key exchange, because it only works on a
+real phone. My first attempts on an iPhone 18 Pro mostly failed. The app complained that a
+nearly white image was too dark: it had thrown out every pixel as overexposed,
+found nothing left to measure, and responded by raising the exposure even
+further. The raw image also came with 192 columns of zeros at the edge that had
+to be cropped.
+
+The app takes 8 bits from each pixel, estimates how many of them an attacker
+couldn't predict, and never counts on more than 4. It then hashes many pixels
+down to fewer, nearly uniform bytes. Standard health tests watch the raw data,
+and on the iPhone one of them failed: in one part of the image a single value
+came up about 15% of the time. I limited the estimate for cases like that, and
+the tests passed.
+
+The bigger problem showed up later, when I recorded raw data and ran it through
+the tools NIST publishes for estimating randomness. For the green pixels, every
+estimate was well above what the app counted on. Among the red and blue ones,
+neighbours of the same colour had the same value 3 to 19 times more often than
+independent noise would. For one of the two colours, in the centre of the image,
+the app counted on 3.96 bits per pixel while NIST's lowest estimate was 2.95.
+
+{{< figure src="entropy.svg" alt="Dot chart per raw stream: credited min-entropy before and after the cap against NIST's lowest estimate; the worst red/blue stream was credited 3.96 bits against an estimate of 2.95, now 2.50" caption="Bits per pixel the app counts on, against NIST's lowest estimate (iPhone 18 Pro, 24 frames). The new limits were computed on the same recording." >}}
+
+The health tests had missed this because they look for a sensor that is stuck or
+nearly stuck. A sensor that copies every tenth value passes. The app now lowers
+its estimate when pixels repeat their neighbours. The latest revision
+does this more strictly and adds a health test that counts repeats.
+
+I still don't know why red and blue behave like this. The values cluster in a
+regular pattern, which could mean that the raw data gets rescaled somewhere
+before my app sees it, but I haven't been able to confirm that.
+
+The camera's bytes are XORed with the ones from iOS, so even a bad camera can't
+make the pad worse than it was without it.
+
+## What is proven and what isn't
+
+I had the central claims checked in [Lean 4](https://lean-lang.org/), a proof
+assistant that accepts a proof only if every step follows. That covers the
+secrecy of the messages, a limit on forgeries for the type of tag I use, and the
+step that turns noisy camera data into nearly uniform bytes. The proofs rest on
+assumptions about the camera and the meeting, which I had to write down.
+
+Lean checks the maths. It doesn't check my Swift code. For that there are
+unit tests, and for Poly1305 also published test vectors. Lean also can't tell whether a camera sensor does
+what I assume. The red and blue pixels broke one of my assumptions, and no proof
+would have caught that.
+
+What's still open:
+
+- Someone other than me needs to audit it.
+- The camera has been measured on one phone, at one brightness. The new limits
+  need a fresh recording that wasn't used to design them.
+- The pad exchange still relies on X-Wing if someone records the Wi-Fi.
