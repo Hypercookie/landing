@@ -8,13 +8,15 @@ text{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;fi
 .cell{fill:none;stroke:#6B7280;stroke-width:1.2}
 @media (prefers-color-scheme:dark){text{fill:#EDE8DF} .m{fill:#6B7280} .e{fill:#FF5A1F} .fg{fill:#EDE8DF} .bgf{fill:#0B0D12}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
-<text x="20" y="40" class="m" font-size="15">ciphertext</text>
-<text x="170" y="40" font-size="17" font-weight="600">e4 19 9e 59 66 7b 9b 5c 39 33 68 9f 81 6d</text>
-<path class="ln" d="M330 58 L140 104 M430 58 L520 104"/>
-<text x="20" y="130" class="m" font-size="15">⊕ key 1</text>
-<text x="20" y="154" class="m" font-size="13">a5 4d ca 18 25 30 bb…</text>
-<text x="20" y="196" font-size="22" font-weight="700" class="e">ATTACK AT DAWN</text>
-<text x="440" y="130" class="m" font-size="15">⊕ key 2</text>
-<text x="440" y="154" class="m" font-size="13">b6 5c ca 0b 23 3a cf…</text>
-<text x="440" y="196" font-size="22" font-weight="700" class="e">RETREAT AT TEN</text>
+<g text-anchor="middle">
+<text x="410" y="26" class="m" font-size="15">ciphertext</text>
+<text x="410" y="54" font-size="17" font-weight="600">e4 19 9e 59 66 7b 9b 5c 39 33 68 9f 81 6d</text>
+<path class="ln" d="M370 70 L210 108 M450 70 L610 108"/>
+<text x="210" y="134" class="m" font-size="15">⊕ key 1</text>
+<text x="210" y="158" class="m" font-size="13">a5 4d ca 18 25 30 bb…</text>
+<text x="210" y="198" font-size="22" font-weight="700" class="e">ATTACK AT DAWN</text>
+<text x="610" y="134" class="m" font-size="15">⊕ key 2</text>
+<text x="610" y="158" class="m" font-size="13">b6 5c ca 0b 23 3a cf…</text>
+<text x="610" y="198" font-size="22" font-weight="700" class="e">RETREAT AT TEN</text>
+</g>
 </svg>
