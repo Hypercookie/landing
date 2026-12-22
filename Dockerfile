@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # The delivered site is src/ minified into dist/ (scripts/build.mjs, which also enforces the size budget).
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
